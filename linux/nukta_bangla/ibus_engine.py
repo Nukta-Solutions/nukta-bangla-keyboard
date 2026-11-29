@@ -201,8 +201,15 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             return True
 
         character = us_character(keyval, keycode, state)
+        if keyval in (IBus.KEY_space, IBus.KEY_KP_Space) and self._engine.is_composing:
+            # The space goes in with the syllable, not to the application as a key: one that
+            # takes the commit late (LibreOffice) would otherwise put the space inside the
+            # preedit, where the syllable then replaces it.
+            self._flush(" ")
+            return True
+
         if character is None or keymap.key(character) is None:
-            # Space, Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
+            # Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
             self._flush()
             return False
 
@@ -257,11 +264,12 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             self.commit_text(IBus.Text.new_from_string(out.committed))
         self._set_preedit(out.visible)
 
-    def _flush(self):
-        """Finishes the syllable in progress, as a click or a non-Bijoy key does."""
-        out = self._engine.commit()
-        if out.committed:
-            self.commit_text(IBus.Text.new_from_string(out.committed))
+    def _flush(self, extra=""):
+        """Finishes the syllable in progress, as a click or a non-Bijoy key does, with `extra` (a
+        space) committed after it."""
+        text = self._engine.commit().committed + extra
+        if text:
+            self.commit_text(IBus.Text.new_from_string(text))
         self._clear_preedit()
 
     def _set_preedit(self, text):

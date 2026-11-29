@@ -68,13 +68,18 @@ class IBusLayerTests(unittest.TestCase):
         e.do_focus_out()
         self.assertEqual(e.committed, "ঊর্ধ্ব")
 
-    def test_space_is_passed_to_the_application(self):
+    def test_space_goes_in_with_the_syllable(self):
         e = self.engine
         self.type_keys("gfmd")
         handled = e.do_process_key_event(IBus.KEY_space, 57, 0)
-        self.assertFalse(handled)                  # the application types the space itself
-        self.assertEqual(e.committed, "আমি")
+        self.assertTrue(handled)                   # not left to the application: see _flush
+        self.assertEqual(e.committed, "আমি ")
         self.assertEqual(e.preedit, "")
+
+    def test_space_between_words_is_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(IBus.KEY_space, 57, 0))
+        self.assertEqual(e.committed, "")
 
     def test_backspace_undoes_one_keystroke_then_goes_to_the_application(self):
         e = self.type_keys("dj")

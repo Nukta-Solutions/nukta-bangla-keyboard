@@ -269,8 +269,15 @@ impl TextService_Impl {
                 self.show_bijoy(context, out);
                 true
             }
+            None if event.is_space() && self.is_bijoy_composing() => {
+                // The space goes in with the syllable, not to the app as a key: an app that takes
+                // the commit late (LibreOffice) would otherwise put the space inside the
+                // composition, where the syllable then replaces it.
+                self.finish(Some(context), true, " ");
+                true
+            }
             None => {
-                // Space, Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
+                // Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
                 self.commit_all(Some(context), true);
                 false
             }
@@ -371,10 +378,22 @@ impl TextService_Impl {
 
     /// Finishes whatever is being composed, in either layout (a click, a shortcut, a layout switch).
     fn commit_all(&self, context: Option<&ITfContext>, sync: bool) {
+        self.finish(context, sync, "");
+    }
+
+    /// A Bijoy syllable is being typed (or still has a composition on screen).
+    fn is_bijoy_composing(&self) -> bool {
+        let state = self.state.borrow();
+        state.bijoy.is_composing() || state.composition.is_some()
+    }
+
+    /// `commit_all`, with `extra` (a space) written after the finished text in the same edit.
+    fn finish(&self, context: Option<&ITfContext>, sync: bool, extra: &str) {
         let mut text = self.state.borrow_mut().bijoy.commit().committed;
         if let Some(out) = with_existing_composer(|c| c.commit()) {
             text += &out.insert;
         }
+        text += extra;
         self.hide_candidates();
         let target = {
             let state = self.state.borrow();

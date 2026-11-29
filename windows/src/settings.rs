@@ -142,6 +142,11 @@ impl Settings {
         self.flag("colonIsBisarga", false)
     }
 
+    /// Count which word follows which. On unless turned off.
+    pub fn word_pairs(&self) -> bool {
+        self.flag("wordPairs", true)
+    }
+
     pub fn popup_position(&self) -> PopupPosition {
         match self.string("popupPosition") {
             Some("above") => PopupPosition::Above,
@@ -173,6 +178,7 @@ impl Settings {
             emoji: self.emoji(),
             english_word: self.english_word(),
             colon_is_bisarga: self.colon_is_bisarga(),
+            word_pairs: self.word_pairs(),
         }
     }
 
@@ -223,6 +229,11 @@ impl Settings {
 
     pub fn set_colon_is_bisarga(&mut self, on: bool) {
         self.set("colonIsBisarga", on.into());
+    }
+
+    /// Turned off, the pairs counted so far are forgotten too (`nukta_riti::learning::clear_pairs`).
+    pub fn set_word_pairs(&mut self, on: bool) {
+        self.set("wordPairs", on.into());
     }
 
     pub fn set_toggle_sound(&mut self, on: bool) {

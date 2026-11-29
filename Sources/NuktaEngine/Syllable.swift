@@ -151,6 +151,14 @@ struct Syllable: Equatable {
             post[0] = "\u{09CC}"
         }
 
+        // A ্ left at the end of the cluster, with a kar or ং ঃ ঁ after it (c j g Q, j g A f):
+        // nothing can follow ্ there, so it was pressed by mistake and is left out (কেং, র্কা),
+        // rather than typing ক্েং with a dotted circle. A ্ that ends the syllable (ক্) stays.
+        // (Scalars, not hasSuffix: ক্ is one Character, so a String suffix check never sees the ্.)
+        if cluster.unicodeScalars.last == "\u{09CD}", !(pre.isEmpty && post.isEmpty && signs.isEmpty) {
+            cluster.unicodeScalars.removeLast()
+        }
+
         return (reph ? "র" + Self.hasantaChar : "") + cluster + pre + post.joined() + signs
     }
 }

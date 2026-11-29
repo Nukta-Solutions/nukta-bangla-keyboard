@@ -1,6 +1,6 @@
 """Phonetic typing: keys → Bangla with riti, and the suggestion list for the word in progress.
 
-A port of ``Sources/NuktaPhonetic/PhoneticComposer.swift`` and ``PickMemory.swift``, behaviour for
+A port of ``Sources/NuktaPhonetic/PhoneticComposer.swift``, behaviour for
 behaviour — ``docs/phonetic-spec.md`` describes what both must do, and the test corpus in
 ``linux/tests/test_phonetic.py`` is the same one the Swift tests use.
 
@@ -9,12 +9,10 @@ Pure logic, no IBus: the front end in ``ibus_phonetic.py`` shows `Output`, `cand
 its own copy, so there is one composer per process.
 """
 
-import json
 import os
-import queue
-import threading
 
-from .riti import RitiContext, keycode as riti_keycode
+from .riti import USER_FILES, RitiContext, keycode as riti_keycode
+from .learning import Learning, Picks as PickMemory, corrections as typo_corrections
 from .shortcuts import Shortcuts
 
 #: How phonetic typing picks the word that Space commits. The strings are what the settings file
@@ -28,10 +26,10 @@ TYPING_MODES = (PHONETIC_FIRST, SMART, PHONETIC_ONLY)
 class PhoneticOptions:
     """The settings phonetic typing depends on."""
 
-    __slots__ = ("mode", "autocorrect", "emoji", "english_word", "colon_is_bisarga")
+    __slots__ = ("mode", "autocorrect", "emoji", "english_word", "colon_is_bisarga", "word_pairs")
 
     def __init__(self, mode=PHONETIC_FIRST, autocorrect=True, emoji=True, english_word=True,
-                 colon_is_bisarga=False):
+                 colon_is_bisarga=False, word_pairs=True):
         self.mode = mode
         self.autocorrect = autocorrect
         #: List the typed roman word itself.
@@ -39,16 +37,20 @@ class PhoneticOptions:
         self.emoji = emoji
         #: False: ":" types a colon. True: it types ঃ, as in Avro.
         self.colon_is_bisarga = colon_is_bisarga
+        #: Count which word follows which. Turned off, no pair is counted; the settings forget
+        #: the ones already counted.
+        self.word_pairs = word_pairs
 
     def _fields(self):
-        return (self.mode, self.autocorrect, self.emoji, self.english_word, self.colon_is_bisarga)
+        return (self.mode, self.autocorrect, self.emoji, self.english_word, self.colon_is_bisarga,
+                self.word_pairs)
 
     def __eq__(self, other):
         return isinstance(other, PhoneticOptions) and self._fields() == other._fields()
 
     def __repr__(self):
         return ("PhoneticOptions(mode={!r}, autocorrect={}, emoji={}, english_word={}, "
-                "colon_is_bisarga={})").format(*self._fields())
+                "colon_is_bisarga={}, word_pairs={})").format(*self._fields())
 
 
 class Key:
@@ -92,6 +94,8 @@ Key.UP = Key("up")
 Key.DOWN = Key("down")
 Key.LEFT = Key("left")
 Key.RIGHT = Key("right")
+#: Shift+Delete: forget the selected word, if it is one the keyboard learned.
+Key.FORGET_WORD = Key("forget")
 
 
 class Output:
@@ -177,91 +181,6 @@ def contains_emoji(text):
     return False
 
 
-class PickMemory:
-    """Phonetic-first's memory: for a typed word, the list entry the user picked instead of the
-    plain transliteration, so it is selected next time.
-
-    Kept apart from riti's own learning (smart mode), which works on riti's ranking rather than on
-    the transliteration. Stored as a JSON object, typed word → picked word, in
-    ``phonetic-first-picks.json`` — the same file, with the same name and format, as the macOS
-    build, so a synced or copied directory works on both.
-    """
-
-    FILE_NAME = "phonetic-first-picks.json"
-
-    # What riti puts around a word (`sonar,`, `(ami)`…), so `sonar` and `sonar,` share a pick:
-    # riti's `META` (riti-bridge/riti/src/utility.rs), plus the quotes its smart quoting writes.
-    PUNCTUATION = "-]~!@#%&*()_=+[{}'\";<>/?|.,।“”‘’"
-
-    def __init__(self, directory):
-        """A missing or unreadable file is an empty memory."""
-        self._file = os.path.join(directory, self.FILE_NAME)
-        self._picks = self._load(self._file)
-        #: Writes run in order, off the typing path.
-        self._writes = None
-
-    @staticmethod
-    def _load(path):
-        try:
-            with open(path, "rb") as handle:
-                loaded = json.load(handle)
-        except (OSError, ValueError):
-            return {}
-        if not isinstance(loaded, dict):
-            return {}
-        return {key: value for key, value in loaded.items()
-                if isinstance(key, str) and isinstance(value, str)}
-
-    def pick(self, typed):
-        """The remembered pick for `typed` (roman, as typed), trimmed of punctuation."""
-        key = self.trim(typed)
-        return self._picks.get(key) if key else None
-
-    def remember(self, picked, typed):
-        key, value = self.trim(typed), self.trim(picked)
-        if not key or not value or self._picks.get(key) == value:
-            return
-        self._picks[key] = value
-        self._save()
-
-    def forget(self, typed):
-        if self._picks.pop(self.trim(typed), None) is None:
-            return
-        self._save()
-
-    @classmethod
-    def trim(cls, text):
-        return text.strip(cls.PUNCTUATION)
-
-    @classmethod
-    def affixes(cls, text):
-        """The punctuation `trim` takes off the front and the back: ``("(", "),")`` for ``(ami),``."""
-        core = cls.trim(text)
-        if not core:
-            return text, ""
-        start = len(text) - len(text.lstrip(cls.PUNCTUATION))
-        return text[:start], text[start + len(core):]
-
-    def _save(self):
-        if self._writes is None:
-            self._writes = queue.SimpleQueue()
-            # One worker, so saves land in the order they were made; a daemon thread never holds
-            # up the engine's exit (the last snapshot is written or it is not — either is valid).
-            threading.Thread(target=self._write_queued, name="nukta-picks", daemon=True).start()
-        self._writes.put(dict(self._picks))
-
-    def _write_queued(self):
-        while True:
-            snapshot = self._writes.get()
-            temporary = f"{self._file}.new"
-            try:
-                with open(temporary, "w", encoding="utf-8") as handle:
-                    json.dump(snapshot, handle, ensure_ascii=False, sort_keys=True)
-                os.replace(temporary, self._file)
-            except OSError:
-                pass
-
-
 class PhoneticComposer:
     """Turns keys into Bangla with riti (Avro Phonetic), keeping the suggestion list for the word
     in progress."""
@@ -286,6 +205,14 @@ class PhoneticComposer:
         self._picks = PickMemory(directory)
         #: The user's shortcuts (``asw`` → আসসালামু আলাইকুম), from the shared engine in riti-bridge.
         self._shortcuts = Shortcuts(directory)
+        #: New words and word pairs the keyboard learns (riti-bridge/src/learning.rs).
+        self._learning = Learning(directory)
+        #: Learned words offered for what is typed, as they are in `candidates`.
+        self._completions = []
+        #: The word committed before the one being typed, when only a space came between them.
+        self._previous = None
+        #: The word just committed: it becomes `_previous` if a space follows.
+        self._just_committed = None
         self._riti, self._literal_riti = self._make_contexts(options, directory)
         #: The word when riti gives no list (phonetic-only mode, a lone punctuation mark).
         self._lonely = ""
@@ -302,6 +229,8 @@ class PhoneticComposer:
         self._literal = ""
         #: The user moved the selection since the last key that went to riti.
         self._selection_moved = False
+        #: riti's file of learned picks as of our contexts' creation or our own last write to it.
+        self._selection_stamp = self._selection_modified()
 
     @property
     def is_composing(self):
@@ -318,9 +247,42 @@ class PhoneticComposer:
             self.discard()
             self._close_contexts()
             self._riti, self._literal_riti = self._make_contexts(options, self._directory)
+            self._selection_stamp = self._selection_modified()
         self.options = options
 
+    def reload_if_learned_elsewhere(self):
+        """riti's learned picks were rewritten elsewhere (the shortcuts and data dialog forgot
+        everything, or imported a file): riti is made again, so it learns on top of them rather than
+        writing its old copy back. Only between words; the engine calls it on focus in."""
+        if self.is_composing or self._selection_modified() == self._selection_stamp:
+            return
+        self._close_contexts()
+        self._riti, self._literal_riti = self._make_contexts(self.options, self._directory)
+        self._selection_stamp = self._selection_modified()
+
+    def _selection_modified(self):
+        try:
+            info = os.stat(os.path.join(self._directory, USER_FILES[0]))
+        except OSError:
+            return None
+        return info.st_mtime_ns, info.st_size
+
     def handle(self, key):
+        out = self._handle(key)
+        # Only a space keeps the last word as the one before the next; any other key that isn't
+        # typing (Enter, arrows, Esc…) starts afresh, after the word it committed has been learned.
+        if key.kind == "space":
+            self._previous, self._just_committed = self._just_committed, None
+        elif key.kind not in ("printable", "backspace", "forget"):
+            self._previous = self._just_committed = None
+        return out
+
+    def _handle(self, key):
+        if key.kind == "forget":
+            if not self.is_composing:
+                return Output(handled=False)
+            self._forget_selected()
+            return Output(marked=self._marked)
         if key.kind == "printable":
             return self._type(key.character, key.shift)
         if key.kind == "backspace":
@@ -335,8 +297,11 @@ class PhoneticComposer:
         if key.kind == "space":
             if not self.is_composing:
                 return Output(handled=False)
+            # The space goes in with the word, not to the application as a key: one that takes
+            # the commit late (LibreOffice) would otherwise put the space inside the preedit,
+            # where the word then replaces it.
             out = self.commit()
-            out.handled = False
+            out.insert += " "
             return out
         if key.kind == "tab":
             return self._move_selection(-1 if key.backward else 1)
@@ -365,13 +330,23 @@ class PhoneticComposer:
         if not 0 <= index < len(self.candidates):
             return Output(marked=self._marked) if self.is_composing else Output()
         text = self.candidates[index]
-        # A shortcut is the user's own: nothing to remember about it.
-        if (self.options.mode == PHONETIC_FIRST and self._literal_index is not None
-                and index != self._shortcut_index):
-            if index == self._literal_index or PickMemory.trim(text) == PickMemory.trim(self._literal):
+        is_shortcut = index == self._shortcut_index
+        is_literal = bool(self._literal) and (
+            index == self._literal_index or PickMemory.trim(text) == PickMemory.trim(self._literal))
+        # A shortcut is the user's own: nothing to remember or learn about it.
+        if self.options.mode == PHONETIC_FIRST and self._literal_index is not None and not is_shortcut:
+            if is_literal:
                 self._picks.forget(self.auxiliary)
             elif not contains_emoji(text):
                 self._picks.remember(text, self.auxiliary)
+        previous, self._previous = self._previous, None
+        if not self.options.word_pairs:
+            previous = None
+        if not is_shortcut:
+            self._learning.committed(self.auxiliary, text, is_literal, previous)
+        # A word with punctuation after it ends a phrase: it is no one's previous word.
+        word = PickMemory.trim(text)
+        self._just_committed = word if not is_shortcut and word == text else None
         learning = self._riti_indices[index] if self.options.mode == SMART else None
         self._end_word(learning=learning)
         return Output(insert=text)
@@ -385,6 +360,8 @@ class PhoneticComposer:
         self.discard()
         self._close_contexts()
         self._shortcuts.close()
+        self._learning.close()
+        self._picks.close()
 
     # MARK: Keys
 
@@ -504,6 +481,7 @@ class PhoneticComposer:
         self.candidates = [text for _, text in items]
         self._riti_indices = [index for index, _ in items]
         self._shortcut_index = None
+        self._completions = []
         if not self.candidates:
             self.selected_index = 0
             return
@@ -531,7 +509,78 @@ class PhoneticComposer:
             if plain is not None:
                 selection = plain
         self.selected_index = selection
+        self._add_completions()
+        self._add_corrections(kept_selection)
         self._add_shortcut(kept_selection)
+
+    def _add_completions(self):
+        """Learned words that what is typed begins (``raf`` → রাফসান) come second, after the word
+        Space would have committed anyway, which stays selected."""
+        self._completions = []
+        before, after = PickMemory.affixes(self.candidates[0])
+        at = 1
+        for word in self._learning.completions(self.auxiliary):
+            if any(PickMemory.trim(c) == word for c in self.candidates):
+                continue
+            text = before + word + after
+            self.candidates.insert(at, text)
+            self._riti_indices.insert(at, None)
+            if self._literal_index is not None and self._literal_index >= at:
+                self._literal_index += 1
+            if self.selected_index >= at:
+                self.selected_index += 1
+            self._completions.append(text)
+            at += 1
+
+    def _add_corrections(self, kept_selection):
+        """When what is typed spells no dictionary word, the words one slip of the fingers away
+        (``bnagla`` → বাংলা) come after the learned completions; what Space commits doesn't change,
+        except that phonetic-first selects a correction picked here before."""
+        if self.options.mode == PHONETIC_ONLY:
+            return
+        found = typo_corrections(self.auxiliary)
+        if not found:
+            return
+        before, after = PickMemory.affixes(self.candidates[0])
+        at = 1 + len(self._completions)
+        for word in found:
+            if any(PickMemory.trim(c) == word for c in self.candidates):
+                continue
+            at = min(at, len(self.candidates))
+            self.candidates.insert(at, before + word + after)
+            self._riti_indices.insert(at, None)
+            if self._literal_index is not None and self._literal_index >= at:
+                self._literal_index += 1
+            if self.selected_index >= at:
+                self.selected_index += 1
+            at += 1
+        if (self.options.mode == PHONETIC_FIRST and not kept_selection
+                and self.selected_index == self._literal_index):
+            pick = self._picks.pick(self.auxiliary)
+            if pick is not None:
+                for index, candidate in enumerate(self.candidates):
+                    if PickMemory.trim(candidate) == pick:
+                        self.selected_index = index
+                        break
+
+    def _forget_selected(self):
+        """Shift+Delete: forgets the selected word if the keyboard learned it. Offered only because
+        it was learned (a completion), it leaves the list; typed as it transliterates, it stays."""
+        if not 0 <= self.selected_index < len(self.candidates):
+            return
+        text = self.candidates[self.selected_index]
+        if not self._learning.forget(PickMemory.trim(text)) or text not in self._completions:
+            return
+        self._completions.remove(text)
+        index = self.selected_index
+        del self.candidates[index]
+        del self._riti_indices[index]
+        if self._literal_index is not None and self._literal_index > index:
+            self._literal_index -= 1
+        if self._shortcut_index is not None and self._shortcut_index > index:
+            self._shortcut_index -= 1
+        first = self._literal_index if self._literal_index is not None else self._shortcut_index
+        self.selected_index = min(first or 0, max(len(self.candidates) - 1, 0))
 
     def _add_shortcut(self, kept_selection):
         """The user's shortcut for what was typed, if any, goes first and is selected; what was
@@ -554,6 +603,7 @@ class PhoneticComposer:
         self.candidates = []
         self._riti_indices = []
         self._shortcut_index = None
+        self._completions = []
         self._literal_index = None
         self.selected_index = 0
 
@@ -562,6 +612,8 @@ class PhoneticComposer:
         to learn (smart mode)."""
         if learning is not None:
             self._riti.committed(learning)
+            # riti may have rewritten its file of learned picks: that is our own change.
+            self._selection_stamp = self._selection_modified()
         else:
             self._riti.finish()
         if self._literal_riti is not None:

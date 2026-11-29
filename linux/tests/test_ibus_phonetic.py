@@ -85,11 +85,11 @@ class PhoneticLayerTests(unittest.TestCase):
         self.assertEqual(e.selected, "সনার")
         self.assertEqual(e.auxiliary, "sonar")       # the roman word, above the list
 
-    def test_space_commits_the_selected_word_and_goes_to_the_application(self):
+    def test_space_commits_the_selected_word_with_the_space(self):
         e = self.type_keys("ami")
         handled = e.do_process_key_event(IBus.KEY_space, SPACE_KEYCODE, 0)
-        self.assertFalse(handled)                    # the application types the space itself
-        self.assertEqual(e.committed, "আমি")
+        self.assertTrue(handled)                     # not left to the application (LibreOffice)
+        self.assertEqual(e.committed, "আমি ")
         self.assertEqual(e.preedit, "")
         self.assertEqual(e.candidates, [])
 

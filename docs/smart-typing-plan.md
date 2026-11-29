@@ -32,11 +32,30 @@ Dropped on 2026-11-23: grammar and standard-spelling suggestions (প্রম�
   - Windows `%APPDATA%\Nukta Bangla`, macOS `~/Library/Application Support/Nukta Bangla`,
     Linux `~/.local/share/nukta-bangla`, mobile: the app's private storage.
 
+- Built (2026-11-29), engine and typing on all three platforms: `riti-bridge/src/learning.rs` (`learned.json`:
+  new words and word pairs; summary, forget everything, export, import) and `picks.rs` (the pick memory, once,
+  for every platform; same file as before). New words are learned in phonetic-first only (the plain
+  transliteration is known there), offered second as completions (`raf` → রাফসান); Shift+Delete (⇧⌦ on a Mac)
+  on one forgets it. Pairs are counted across a space only. Settings (approved preview in
+  `windows/design/settings-preview.html`): built on Windows (card + `NuktaBanglaSettings.exe --learned`,
+  `windows/src/bin/settings/learned.rs`); macOS and Linux still to do.
+
 ### 3. Spelling tolerance (improvement, no new setting)
 - Already there: the dictionary search (upodesh, used by riti) matches every reading of each roman letter:
   ি/ী, ু/ূ, ন/ণ, শ/ষ/স, জ/য, র/ড়/ঢ়. Smart mode selects that word, and phonetic-first mode keeps it one key away.
 - To add: typos in the roman text (one letter missing, extra or swapped: `bnagla` → বাংলা), ranked below
   exact matches, and better ordering of spelling-matched words.
+- Built (2026-11-29): `riti-bridge/src/typos.rs` (`corrections`, C `nukta_typo_corrections`). Only when the
+  typed text spells no dictionary word, and isn't a word in progress (one more vowel makes a word: `bangl`).
+  It tries one slip of the fingers on the roman text: two letters swapped, one too many, a neighbouring
+  QWERTY key, or one left out (not before the first letter); each spelling is looked up in the dictionary,
+  and the words are ranked by edit distance to what the typed text transliterates to (at most 3), at most 2.
+  Words of 4 to 20 letters; about 5–15 ms a word in a release build.
+  In the list they come after the learned completions and are never selected by themselves (a name or a
+  new word must stay as typed, in smart mode too); a correction picked once in phonetic-first is selected
+  next time (the pick memory). Wired into all three composers (Windows tested; Linux tests run on
+  Windows with the DLL; Swift never compiled). Not done: better ordering of spelling-matched words
+  (needs word frequencies, which upodesh doesn't have).
 
 ### 4. Next-word suggestions
 - Uses the same pair table and user pairs as 1. Tap or a number key inserts the word.
@@ -69,6 +88,21 @@ Dropped on 2026-11-23: grammar and standard-spelling suggestions (প্রম�
   including mobile.
 - Import: merges into what's there (counts are added, shortcuts with the same code ask which to keep).
 - Nothing leaves the device: no sync and no network. The exported file goes only where the user puts it.
+- Word-pair counting has a switch (decided 2026-11-29), on by default, in the learned-data dialog: "শব্দজোড়
+  গুনে রাখো". Off, no pair is counted and the pairs counted so far are forgotten (`learning::clear_pairs`,
+  C `nukta_data_clear_pairs`); new words are still learned. Option `word_pairs` / `wordPairs` in all three
+  composers; settings key `wordPairs` on Windows. UI: preview waiting for approval.
+
+## Word-pair corpus for 1 and 4 (researched 2026-11-29, not decided)
+- Recommended: FineWeb-2 `ben_Beng` (HuggingFaceFW/fineweb-2, ODC-By 1.0, about 6.2B words of web text,
+  plus Common Crawl's terms of use) for everyday Bangla, with IndicCorp v2 `bn` (ai4bharat/IndicCorpV2, CC0,
+  mostly news) for formal text. No non-commercial or share-alike clause, no sign-up. The table we ship
+  would be ODC-By / CC BY 4.0, with an attribution line in About.
+- Optional: Sangraha "verified" (CC BY 4.0); never its "synthetic" part (machine-translated). Bangla Wikipedia
+  only as a separate CC BY-SA 4.0 data file (share-alike on derived counts is legally unclear).
+- Avoid: OSCAR (access suspended), CulturaX (click-through terms), Leipzig (licence unclear).
+- No ready-made Bangla bigram table with a clear licence exists: we compute our own, Bengali script only,
+  drop rare pairs (below 5–10) and pairs with digits, and filter offensive pairs with a blocklist.
 
 ## Architecture
 - All logic lives in our own MIT code in `riti-bridge` (not in riti's MPL files, where possible), behind the

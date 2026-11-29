@@ -29,6 +29,8 @@ final class NuktaInputController: IMKInputController {
             // Nothing can be in flight for a client that is only now becoming active.
             Phonetic.shared.claim(self)
             Phonetic.shared.composer.discard()
+            // The settings may have forgotten everything learned, or imported a file.
+            Phonetic.shared.composer.reloadIfLearnedElsewhere()
             Phonetic.shared.panel.hide()
         }
         // At most once a day; the dialog it may open doesn't take the keyboard.
@@ -137,10 +139,20 @@ final class NuktaInputController: IMKInputController {
             return true
         }
 
+        if event.keyCode == KeyCodes.space && engine.isComposing {
+            // The space goes in with the syllable, not to the app as a key: an app that takes the
+            // commit late (LibreOffice) would otherwise put the space inside the marked text,
+            // where the syllable then replaces it.
+            commitAll(client)
+            client.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
+            writer.noteAppTyped(" ")
+            return true
+        }
+
         let shift = event.modifierFlags.contains(.shift)
         guard let character = KeyCodes.character(for: event.keyCode, shift: shift),
               let out = engine.process(character: character) else {
-            // Space, Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
+            // Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
             commitAll(client)
             if let text = event.characters, !text.isEmpty, text.unicodeScalars.allSatisfy(Self.isPrintable) {
                 writer.noteAppTyped(text)
@@ -185,12 +197,14 @@ final class NuktaInputController: IMKInputController {
         case 36, 76: return .enter
         case 53: return .escape
         case KeyCodes.delete: return .backspace(wholeWord: event.modifierFlags.contains(.option))
-        case 49: return .space
+        case KeyCodes.space: return .space
         case 48: return .tab(backward: shift)
         case 123: return .left
         case 124: return .right
         case 125: return .down
         case 126: return .up
+        // ⇧⌦ (fn ⇧ ⌫ on a laptop) forgets a learned word picked in the list; ⌦ alone is the app's.
+        case 117 where shift: return .forgetWord
         default:
             return KeyCodes.character(for: event.keyCode, shift: shift).map { .character($0, shift: shift) }
         }
@@ -266,6 +280,7 @@ final class NuktaInputController: IMKInputController {
 /// Keys a layout doesn't use (most punctuation in Bijoy) are passed through to the app.
 enum KeyCodes {
     static let delete: UInt16 = 51
+    static let space: UInt16 = 49
 
     private static let map: [UInt16: (Character, Character)] = [
         0: ("a", "A"), 1: ("s", "S"), 2: ("d", "D"), 3: ("f", "F"), 4: ("h", "H"),

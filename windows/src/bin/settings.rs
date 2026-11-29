@@ -23,6 +23,7 @@
 //! NuktaBanglaSettings.exe --about    the about box
 //! NuktaBanglaSettings.exe --update   the update dialog, for what update.json last found
 //! NuktaBanglaSettings.exe --update-background   the same, without taking the keyboard
+//! NuktaBanglaSettings.exe --learned            কিবোর্ড যা শিখেছে: what it learned (app/learned.rs)
 //! NuktaBanglaSettings.exe --shortcuts          নিজের শর্টকাট: the user's shortcuts (app/shortcuts.rs)
 //! NuktaBanglaSettings.exe --enable   add নুকতা বাংলা to this user's keyboards
 //! NuktaBanglaSettings.exe --show-bar show the top bar from now on (after every install)
@@ -47,6 +48,8 @@ mod app {
     // Inline modules look in src/bin/app/: the dialog lives beside this file instead.
     #[path = "../settings/shortcuts.rs"]
     mod shortcuts;
+    #[path = "../settings/learned.rs"]
+    mod learned;
 
     use std::cell::RefCell;
     use std::time::{Duration, Instant};
@@ -74,6 +77,7 @@ mod app {
     const ABOUT_CLASS: PCWSTR = w!("NuktaBanglaAbout");
     const UPDATE_CLASS: PCWSTR = w!("NuktaBanglaUpdate");
     const SHORTCUTS_CLASS: PCWSTR = w!("NuktaBanglaShortcuts");
+    const LEARNED_CLASS: PCWSTR = w!("NuktaBanglaLearned");
     /// Re-reads the settings file now and then: the layout can change from the top bar meanwhile.
     const WATCH_TIMER: usize = 1;
     /// The update dialog's buttons start answering a second after it opens.
@@ -136,6 +140,13 @@ mod app {
             "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
         ],
     };
+    const BOOK: Icon = Icon {
+        view: 24.0,
+        paths: &[
+            "M12 7v14",
+            "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+        ],
+    };
     const ZAP: Icon = Icon {
         view: 24.0,
         paths: &["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"],
@@ -172,6 +183,15 @@ mod app {
         SaveShortcut,
         EditShortcut(usize),
         RemoveShortcut(usize),
+        /// দেখুন…: opens the dialog of what the keyboard learned.
+        OpenLearned,
+        // That dialog: a row's ×, its buttons, and the answer to an import's question.
+        ForgetLearned(usize),
+        ExportLearned,
+        ImportLearned,
+        ForgetAll,
+        KeepMyShortcuts,
+        TakeFileShortcuts,
         // The update dialog.
         Download,
         Later,
@@ -185,6 +205,7 @@ mod app {
         About,
         Update,
         Shortcuts,
+        Learned,
     }
 
     /// Where the update dialog's ডাউনলোড is.
@@ -254,6 +275,10 @@ mod app {
         shortcut_count: usize,
         /// The shortcuts dialog's edit controls and state.
         dialog: Option<shortcuts::Dialog>,
+        /// How many new words have been learned, for the settings card.
+        learned_count: usize,
+        /// The state of the dialog of what the keyboard learned.
+        learned: Option<learned::State>,
     }
 
     thread_local! {
@@ -294,6 +319,7 @@ mod app {
             "--update" => run_window(Screen::Update, true),
             "--update-background" => run_window(Screen::Update, false),
             "--shortcuts" => run_window(Screen::Shortcuts, true),
+            "--learned" => run_window(Screen::Learned, true),
             _ => run_window(Screen::Settings, true),
         }
     }
@@ -312,6 +338,7 @@ mod app {
             Screen::About => (ABOUT_CLASS, "নুকতা বাংলা সম্পর্কে", ABOUT_WIDTH),
             Screen::Update => (UPDATE_CLASS, "নুকতা বাংলা আপডেট", UPDATE_WIDTH),
             Screen::Shortcuts => (SHORTCUTS_CLASS, "নুকতা বাংলা — নিজের শর্টকাট", shortcuts::WIDTH),
+            Screen::Learned => (LEARNED_CLASS, "নুকতা বাংলা — কিবোর্ড যা শিখেছে", learned::WIDTH),
         };
         unsafe {
             // One window of each: a second start brings the first forward.
@@ -352,7 +379,7 @@ mod app {
             let title = wide(title);
             let style = match screen {
                 Screen::Settings => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                Screen::About | Screen::Update => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+                Screen::About | Screen::Update | Screen::Learned => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
                 // Its text boxes are child windows: drawing stays off them.
                 Screen::Shortcuts => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
             };
@@ -377,6 +404,8 @@ mod app {
                     view: 0.0, scroll: 0.0, drag: None,
                     release, check: Check::Idle, opened: Instant::now(), download: Download::Idle,
                     shortcuts, shortcut_count, dialog,
+                    learned_count: if screen == Screen::Settings { learned::learned_count() } else { 0 },
+                    learned: (screen == Screen::Learned).then(learned::State::new),
                 })
             });
 
@@ -405,6 +434,10 @@ mod app {
                 }
                 Screen::About => {}
                 Screen::Shortcuts => shortcuts::focus_code(),
+                Screen::Learned => {
+                    // Typing in an app meanwhile learns more: shown as it happens.
+                    SetTimer(Some(window), WATCH_TIMER, 1000, None);
+                }
             }
 
             let mut message = MSG::default();
@@ -456,10 +489,11 @@ mod app {
         with_app(|app| {
             let mut ctx = Ctx { canvas: None, gfx: &app.gfx, hover: None, hits: Vec::new(), dy: 0.0 };
             let height = match app.screen {
-                Screen::Settings => draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count),
+                Screen::Settings => draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count, app.learned_count),
                 Screen::About => draw_about(&mut ctx, app.check),
                 Screen::Update => draw_update(&mut ctx, app.release.as_ref(), true, app.download),
                 Screen::Shortcuts => app.dialog.as_ref().map_or(400.0, |d| shortcuts::draw(&mut ctx, d)),
+                Screen::Learned => app.learned.as_ref().map_or(400.0, |state| learned::draw(&mut ctx, state)),
             };
             app.height = height;
             height
@@ -473,6 +507,7 @@ mod app {
             Screen::About => ABOUT_WIDTH,
             Screen::Update => UPDATE_WIDTH,
             Screen::Shortcuts => shortcuts::WIDTH,
+            Screen::Learned => learned::WIDTH,
         }
     }
 
@@ -488,7 +523,7 @@ mod app {
         .unwrap_or(720.0);
         // Room for the title bar and frame.
         let mut limit = (work_height - 60.0).max(240.0);
-        if matches!(screen, Screen::Settings | Screen::Shortcuts) {
+        if matches!(screen, Screen::Settings | Screen::Shortcuts | Screen::Learned) {
             limit = limit.min(SETTINGS_MAX_HEIGHT);
         }
         let view = content.min(limit);
@@ -781,7 +816,7 @@ mod app {
         }
     }
 
-    fn draw_settings(ctx: &mut Ctx, s: &Settings, check: Check, shortcut_count: usize) -> f32 {
+    fn draw_settings(ctx: &mut Ctx, s: &Settings, check: Check, shortcut_count: usize, learned_count: usize) -> f32 {
         let phonetic = s.layout() == Layout::Phonetic;
         let mut y = 22.0;
 
@@ -803,6 +838,7 @@ mod app {
             let right = PAD + column + GAP;
             right_y = suggestions_card(ctx, s, right, y, column);
             right_y = own_shortcuts_card(ctx, s, shortcut_count, right, right_y + GAP, column);
+            right_y = learned_card(ctx, s, learned_count, right, right_y + GAP, column);
             right_y = shortcuts_card(ctx, right, right_y + GAP, column);
         }
         left_y = update_card(ctx, s, check, PAD, left_y + GAP, left_width);
@@ -987,6 +1023,37 @@ mod app {
             ctx.text(&summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
             let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
             ctx.button(button, label, Action::OpenShortcuts, enabled);
+            y + row
+        });
+        if !enabled {
+            ctx.fill(Rect::new(x, y, width, bottom - y), 10.0, Color(0x161110, 0.62));
+        }
+        bottom
+    }
+
+    /// কিবোর্ড যা শিখেছে: how many new words, and দেখুন…, which opens their dialog.
+    fn learned_card(ctx: &mut Ctx, s: &Settings, count: usize, x: f32, y: f32, width: f32) -> f32 {
+        // New words are learned while typing with a list: not in phonetic-only.
+        let enabled = s.typing_mode() != TypingMode::PhoneticOnly;
+        let how_many = if count == 0 {
+            "এখনো কোনো নতুন শব্দ শেখেনি।".to_owned()
+        } else {
+            format!("{}টা নতুন শব্দ শিখেছে।", update::bangla_digits(&count.to_string()))
+        };
+        let summary = format!("অভিধানে নেই এমন শব্দ দুবার লিখলে কিবোর্ড শিখে নেয়, পরে শুরুটা লিখলেই দেখায়: raf → রাফসান। {how_many}");
+        let bottom = with_card(ctx, x, y, width, |ctx| {
+            let inner = x + CARD_PAD;
+            let inner_width = width - 2.0 * CARD_PAD;
+            let y = ctx.heading(&BOOK, "কিবোর্ড যা শিখেছে", inner, y + CARD_PAD, inner_width);
+            let label = "দেখুন…";
+            let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 28.0;
+            let text_width = inner_width - button_width - 16.0;
+            let style = Style::new(12.5).wrap();
+            let height = ctx.height(&summary, style, text_width);
+            let row = height.max(34.0);
+            ctx.text(&summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
+            let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
+            ctx.button(button, label, Action::OpenLearned, enabled);
             y + row
         });
         if !enabled {
@@ -1268,6 +1335,17 @@ mod app {
             Action::SaveShortcut => return shortcuts::save(),
             Action::EditShortcut(index) => return shortcuts::edit(index),
             Action::RemoveShortcut(index) => return shortcuts::remove(index),
+            Action::OpenLearned => return run_self("--learned"),
+            Action::ForgetLearned(index) => return learned::forget_word(index),
+            Action::ForgetAll => return learned::forget_all(),
+            Action::KeepMyShortcuts => return learned::resolve(false),
+            Action::TakeFileShortcuts => return learned::resolve(true),
+            Action::ExportLearned | Action::ImportLearned => {
+                if let Some(window) = with_app(|app| app.window) {
+                    if action == Action::ExportLearned { learned::export(window) } else { learned::import(window) }
+                }
+                return;
+            }
             Action::Download | Action::Later | Action::Skip | Action::ReleasePage => return update_choice(action),
             _ => {}
         }
@@ -1495,11 +1573,16 @@ mod app {
                         let mut ctx = Ctx { canvas: Some(canvas), gfx: &app.gfx, hover: app.hover, hits: Vec::new(), dy: app.scroll };
                         match app.screen {
                             Screen::Settings => {
-                                draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count);
+                                draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count, app.learned_count);
                             }
                             Screen::Shortcuts => {
                                 if let Some(d) = app.dialog.as_ref() {
                                     shortcuts::draw(&mut ctx, d);
+                                }
+                            }
+                            Screen::Learned => {
+                                if let Some(state) = app.learned.as_ref() {
+                                    learned::draw(&mut ctx, state);
                                 }
                             }
                             Screen::About => {
@@ -1596,7 +1679,7 @@ mod app {
             WM_KEYDOWN if wparam.0 as u16 == VK_ESCAPE.0 => {
                 // Esc closes the About box; in the update dialog it is "পরে".
                 match with_app(|app| app.screen) {
-                    Some(Screen::About | Screen::Shortcuts) => unsafe {
+                    Some(Screen::About | Screen::Shortcuts | Screen::Learned) => unsafe {
                         let _ = DestroyWindow(window);
                     },
                     Some(Screen::Update) if !guarded() => update_choice(Action::Later),
@@ -1651,9 +1734,13 @@ mod app {
                 let changed = with_app(|app| {
                     let count = app.shortcuts.all().len();
                     let shortcuts_changed = std::mem::replace(&mut app.shortcut_count, count) != count;
-                    app.settings.reload_if_changed() || shortcuts_changed
+                    let learned = if app.screen == Screen::Settings { learned::learned_count() } else { app.learned_count };
+                    let learned_changed = std::mem::replace(&mut app.learned_count, learned) != learned;
+                    app.settings.reload_if_changed() || shortcuts_changed || learned_changed
                 });
-                if changed.unwrap_or(false) {
+                // The dialog of what the keyboard learned: typing in an app meanwhile learns more.
+                let learned_changed = learned::reload_if_changed();
+                if changed.unwrap_or(false) || learned_changed {
                     refresh();
                 }
                 LRESULT(0)

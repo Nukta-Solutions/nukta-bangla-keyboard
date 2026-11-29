@@ -227,7 +227,8 @@ class EngineTests(unittest.TestCase):
         e = Engine()
         self.assertEqual(e.process_character("d").display, "ি")
         self.assertEqual(e.process_character("j").display, "কি")
-        self.assertEqual(e.process_character("g").display, "ক্ি")
+        # The ্ waits for its consonant; ি can't follow it, so the whole syllable reads কি meanwhile.
+        self.assertEqual(e.process_character("g").display, "কি")
         self.assertEqual(e.process_character("k").display, "ক্তি")
         nxt = e.process_character("h")
         self.assertEqual(nxt.committed, "ক্তি")
@@ -277,6 +278,14 @@ class EngineTests(unittest.TestCase):
         for keys, typed in (("mggr", "ম্‌প"), ("mggf", "ম্‌া"), ("mggA", "ম্‌র্"), ("mggQ", "ম্‌ং"),
                             ("mggc", "ম্‌ে"), ("mgg", "ম্‌")):
             self.assertEqual(type_keys(keys), typed, keys)
+
+    def test_stray_hasanta_is_left_out(self):
+        # A ্ pressed by mistake before a kar or ং ঃ ঁ is left out instead of typing a broken
+        # letter (ক্েং with a dotted circle). Where ্ can stand (ক্, ক্ত) nothing changes.
+        for keys, text in (("cjgQ", "কেং"), ("jgAf", "র্কা"), ("jgQ", "কং"), ("jcgQ", "কেং"), ("jgAc", "র্কে"),
+                           ("cjg", "কে"), ("djg", "কি"), ("jg", "ক্"), ("cjgk", "ক্তে"), ("jgAk", "র্ক্ত"),
+                           ("jgd", "কই"), ("jgg", "ক্\N{ZERO WIDTH NON-JOINER}")):
+            self.assertEqual(type_keys(keys), text, keys)
 
     def test_a_shows_at_once(self):
         # অ (Shift+F) is on screen as soon as it is typed; an f still makes it আ.

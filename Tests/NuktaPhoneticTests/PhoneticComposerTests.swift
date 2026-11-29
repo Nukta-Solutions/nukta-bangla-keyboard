@@ -24,7 +24,7 @@ private final class Rig {
     }
 
     /// Letters, digits and punctuation; `␣` space, `⏎` Enter, `⎋` Escape, `⌫` backspace,
-    /// `↓`/`↑` move the selection.
+    /// `↓`/`↑` move the selection, `⌦` ⇧⌦ (forget a learned word).
     @discardableResult
     func type(_ keys: String) -> Rig {
         for ch in keys {
@@ -37,6 +37,7 @@ private final class Rig {
                 if out.handled { apply(out) } else if !doc.isEmpty { doc.removeLast() }
             case "↓": apply(composer.handle(.down))
             case "↑": apply(composer.handle(.up))
+            case "⌦": apply(composer.handle(.forgetWord))
             default: apply(composer.handle(.character(ch, shift: ch.isUppercase)), appText: String(ch))
             }
         }
@@ -270,5 +271,75 @@ final class PhoneticComposerTests: XCTestCase {
     func testDictionaryWordsAreNamed() {
         XCTAssertEqual(Shortcuts.dictionaryWord(for: "ami"), "আমি")
         XCTAssertNil(Shortcuts.dictionaryWord(for: "tnx"))
+    }
+
+    func testNoPairIsCountedWithWordPairsOff() {
+        let rig = Rig { $0.wordPairs = false }.type("ami␣bhalo␣achi␣rafsan␣rafsan␣")
+        XCTAssertEqual(Learning.summary(directory: rig.directory).pairs, 0)
+        // New words are still learned.
+        XCTAssertEqual(rig.type("raf").composer.candidates[1], "রাফসান")
+        XCTAssertTrue(Learning.clearPairs(directory: rig.directory))
+    }
+
+    // MARK: Typos (riti-bridge/src/typos.rs)
+
+    func testATypoOffersTheWordItMeantWithoutSelectingIt() {
+        let rig = Rig().type("bnagla")
+        // Second, after the plain transliteration, which Space still commits.
+        XCTAssertEqual(rig.composer.candidates[1], "বাংলা")
+        XCTAssertEqual(rig.composer.selectedIndex, 0)
+        XCTAssertEqual(rig.type("2,").finished, "বাংলা,")
+        // Smart mode doesn't take it either: a name or a new word must stay as typed.
+        XCTAssertEqual(Rig { $0.mode = .smart }.type("bnagla␣").doc, "বনাগ্লা ")
+    }
+
+    func testACorrectionPickedOnceIsSelectedNextTime() {
+        let rig = Rig().type("bnagla↓␣bnagla")
+        XCTAssertEqual(rig.marked, "বাংলা")
+        XCTAssertEqual(rig.type("␣").doc, "বাংলা বাংলা ")
+    }
+
+    // MARK: What the keyboard learns (riti-bridge/src/learning.rs)
+
+    func testANewWordTypedTwiceIsOfferedAsACompletion() {
+        let rig = Rig().type("rafsan␣")
+        let name = rig.doc.trimmingCharacters(in: .whitespaces)
+        XCTAssertFalse(rig.type("raf").composer.candidates.contains(name))
+        rig.type("⎋rafsan␣raf")
+        // Second, after the plain রাফ, which Space still commits.
+        XCTAssertEqual(rig.composer.candidates[1], name)
+        XCTAssertEqual(rig.composer.selectedIndex, 0)
+        XCTAssertEqual(rig.type("2␣").doc, "\(name) \(name) \(name) ")
+        XCTAssertEqual(Rig(directory: rig.directory).type("rafs").composer.candidates[1], name)
+    }
+
+    func testShiftDeleteForgetsALearnedWord() {
+        let rig = Rig().type("rafsan␣rafsan␣raf↓")
+        let name = rig.composer.candidates[1]
+        XCTAssertEqual(rig.marked, name)
+        rig.type("⌦")
+        XCTAssertFalse(rig.composer.candidates.contains(name))
+        XCTAssertEqual(rig.composer.selectedIndex, 0)
+        rig.type("⎋")
+        XCTAssertFalse(Rig(directory: rig.directory).type("raf").composer.candidates.contains(name))
+    }
+
+    func testDictionaryWordsAndEnglishAreNotLearned() {
+        let rig = Rig({ $0.mode = .smart }).type("sonar␣sonar␣ami␣ami␣")
+        Rig(directory: rig.directory).type("ami␣ami␣")
+        XCTAssertTrue(Learning(directory: rig.directory).words.isEmpty)
+    }
+
+    func testWordPairsAreCountedAcrossASpaceOnly() {
+        let rig = Rig().type("ami␣bhalo␣achi⏎kemon␣")
+        XCTAssertEqual(Learning.summary(directory: rig.directory).pairs, 2)
+    }
+
+    func testThePickMemoryCarriesOverFromBefore() throws {
+        // The file older versions wrote, in the same place and format.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("nukta-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(#"{"sonar": "সোনার"}"#.utf8).write(to: directory.appendingPathComponent("phonetic-first-picks.json"))
+        XCTAssertEqual(Rig(directory: directory).type("sonar␣").doc, "সোনার ")
     }
 }

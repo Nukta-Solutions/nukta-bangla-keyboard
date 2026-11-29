@@ -4,7 +4,7 @@
 
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F12, VK_LCONTROL, VK_LEFT,
+    GetKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_F12, VK_LCONTROL, VK_LEFT,
     VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU,
     VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
@@ -111,6 +111,10 @@ impl KeyEvent {
         self.vk == VK_BACK.0
     }
 
+    pub fn is_space(&self) -> bool {
+        self.vk == VK_SPACE.0
+    }
+
     /// The key as phonetic typing sees it, or None for keys it has no use for.
     pub fn phonetic_key(&self) -> Option<Key> {
         Some(match VIRTUAL_KEY(self.vk) {
@@ -124,6 +128,8 @@ impl KeyEvent {
             VK_RIGHT => Key::Right,
             VK_DOWN => Key::Down,
             VK_UP => Key::Up,
+            // Shift+Delete forgets a learned word picked in the list; Delete alone is the app's.
+            VK_DELETE if self.shift => Key::ForgetWord,
             _ => return self.character().map(|c| Key::Character(c, self.shift)),
         })
     }

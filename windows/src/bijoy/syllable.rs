@@ -174,6 +174,13 @@ impl Syllable {
             post[0] = "\u{09CC}";
         }
 
+        // A ্ left at the end of the cluster, with a kar or ং ঃ ঁ after it (c j g Q, j g A f):
+        // nothing can follow ্ there, so it was pressed by mistake and is left out (কেং, র্কা),
+        // rather than typing ক্েং with a dotted circle. A ্ that ends the syllable (ক্) stays.
+        if cluster.ends_with(HASANTA) && !(pre.is_empty() && post.is_empty() && signs.is_empty()) {
+            cluster.truncate(cluster.len() - HASANTA.len());
+        }
+
         let mut out = String::new();
         if reph {
             out.push('র');

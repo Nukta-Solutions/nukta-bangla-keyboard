@@ -145,4 +145,10 @@ class Syllable:
         elif not pre and cluster and post and post[0] == "ৗ":
             post[0] = "ৌ"
 
+        # A ্ left at the end of the cluster, with a kar or ং ঃ ঁ after it (c j g Q, j g A f):
+        # nothing can follow ্ there, so it was pressed by mistake and is left out (কেং, র্কা),
+        # rather than typing ক্েং with a dotted circle. A ্ that ends the syllable (ক্) stays.
+        if cluster.endswith(HASANTA) and (pre or post or signs):
+            cluster = cluster[:-len(HASANTA)]
+
         return (("র" + HASANTA) if reph else "") + cluster + pre + "".join(post) + signs

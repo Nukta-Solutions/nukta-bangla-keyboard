@@ -148,6 +148,20 @@
   .item .x svg { width: 14px; height: 14px; }
   .empty { padding: 18px 14px; font-size: 13px; color: var(--dim); text-align: center; line-height: 1.7; }
 
+  /* কিবোর্ড যা শিখেছে */
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { padding: 6px 12px; border-radius: 8px; background: var(--box); border: 1px solid var(--border); font-size: 12.5px; color: var(--dim); }
+  .stat b { font-size: 16px; color: var(--ink); font-weight: 600; margin-right: 4px; }
+  .sub { font-size: 12px; color: #E87A1E; font-weight: 600; margin-bottom: -6px; }
+  .item.word { grid-template-columns: 1fr 96px 74px 28px; cursor: default; }
+  .item .r { font: 12.5px "Cascadia Mono", Consolas, monospace; color: var(--dim); }
+  .item .n { font-size: 12px; color: var(--dim); text-align: right; }
+  .item .n.wait { color: #E87A1E; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .actions .spacer { flex: 1; }
+  .btn.danger:hover { border-color: #C42B1C; }
+  .warn .btn { margin: 6px 8px 0 0; min-height: 28px; padding: 3px 12px; }
+
   .phonetic-only { display: none; }
   .phonetic .phonetic-only { display: block; }
   .phonetic .col.phonetic-only { display: flex; }
@@ -170,6 +184,7 @@
     <symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
     <symbol id="i-command" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
     <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -249,6 +264,14 @@
         </div>
       </div>
 
+      <div class="card" id="learned-card">
+        <h2><svg class="i"><use href="#i-book"/></svg>কিবোর্ড যা শিখেছে</h2>
+        <div class="mine-row">
+          <div class="label">অভিধানে নেই এমন শব্দ দুবার লিখলে কিবোর্ড শিখে নেয়, পরে শুরুটা লিখলেই দেখায়: <b>raf → রাফসান</b>। <span id="learned-count">৪টা নতুন শব্দ শিখেছে।</span></div>
+          <button class="btn" id="open-learned">দেখুন…</button>
+        </div>
+      </div>
+
       <div class="card">
         <h2><svg class="i"><use href="#i-command"/></svg>শর্টকাট</h2>
 
@@ -298,8 +321,38 @@
   </div>
 </div>
 
+<div class="dialog" id="learn">
+  <div class="titlebar">
+    <svg class="app" viewBox="0 0 37 28"><use href="#logo"/></svg>
+    <span>নুকতা বাংলা — কিবোর্ড যা শিখেছে</span>
+    <span class="spacer"></span>
+    <span class="tb close"><svg class="i"><use href="#i-x"/></svg></span>
+  </div>
+  <div class="content">
+    <div>
+      <h1>কিবোর্ড যা শিখেছে</h1>
+      <p class="lead">সব কিছু এই কম্পিউটারেই থাকে, বাইরে কিছু যায় না। এক্সপোর্টের ফাইল দিয়ে অন্য কম্পিউটারে বা মোবাইলে সব নিয়ে যাওয়া যায়।</p>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="sub">নতুন শব্দ</div>
+    <div class="list" id="words"></div>
+    <p class="hint" style="margin:0">লেখার সময় সাজেশন তালিকায় শব্দটা বাছাই করে Shift+Delete চাপলেও কিবোর্ড সেটা ভুলে যায়।</p>
+    <p class="warn" id="learn-msg" hidden></p>
+    <div class="actions">
+      <button class="btn" id="export">এক্সপোর্ট…</button>
+      <button class="btn" id="import">ইমপোর্ট…</button>
+      <span class="spacer"></span>
+      <button class="btn danger" id="forget-all">সব ভুলে যাও</button>
+    </div>
+    <div class="foot">শর্টকাট এখানে মোছে না, সেগুলো "নিজের শর্টকাট" থেকে মুছতে হয়।</div>
+  </div>
+</div>
+
 <div class="note">
   <b>সেটিংস: নতুন ডিজাইনের প্রিভিউ</b><br>
+  • নতুন: <b>কিবোর্ড যা শিখেছে</b> কার্ড। <b>দেখুন…</b> চাপলে নিচের ডায়ালগ: কতটা শিখেছে, নতুন শব্দের তালিকা (× দিয়ে মোছা), এক্সপোর্ট, ইমপোর্ট আর সব ভুলে যাওয়া।<br>
+  • <b>ইমপোর্ট…</b> চেপে দেখুন: একই কোডের শর্টকাট দুই জায়গায় আলাদা হলে জিজ্ঞেস করে কোনটা রাখবেন।<br>
+  • <b>সব ভুলে যাও</b> একবার চাপলে নিশ্চিত হতে চায়, আবার চাপলে মোছে।<br>
   • নতুন: ডানে <b>নিজের শর্টকাট</b> কার্ড। <b>সাজান…</b> চাপলে পাশের ডায়ালগ খোলে: যোগ, বদল আর মোছা সেখানে। পুরো তালিকা সেটিংসে রাখলে উইন্ডো ল্যাপটপের পর্দার চেয়ে লম্বা হয়ে যেত।<br>
   • ডায়ালগে <b>ami</b> বা <b>asw</b> কোড দিয়ে দেখুন: অভিধানের শব্দ হলে সতর্ক করে, আবার চাপলে রাখে।<br>
   • উপরে <b>বিজয় / ফোনেটিক</b> বদলে দেখুন: বিজয়ে শুধু লেআউট, ফোনেটিকে সব অপশন।<br>
@@ -379,6 +432,54 @@
   draw();
   document.querySelectorAll(".mode").forEach(m => m.addEventListener("click", () =>
     $("mine").classList.toggle("disabled", m.dataset.mode === "only")));
+
+  // কিবোর্ড যা শিখেছে
+  let WORDS_LEARNED = [
+    { w: "রাফসান", r: "rafsan", n: 7 }, { w: "নুকতা", r: "nukta", n: 5 }, { w: "টুম্পা", r: "tumpa", n: 3 },
+    { w: "ঢাবি", r: "dhabi", n: 2 }, { w: "মিমি", r: "mimi", n: 1 },
+  ];
+  let learnedStats = { pairs: 340, picks: 56 };
+  let confirmForget = false;
+  function learnMsg(html) { $("learn-msg").innerHTML = html; $("learn-msg").hidden = !html; }
+  function drawLearned() {
+    const learned = WORDS_LEARNED.filter(x => x.n >= 2).length, learning = WORDS_LEARNED.length - learned;
+    const stat = (n, t) => `<span class="stat"><b>${bn(n)}</b>${t}</span>`;
+    $("stats").innerHTML = stat(learned, "নতুন শব্দ") + stat(learning, "শিখছে") + stat(learnedStats.pairs, "শব্দজোড়") +
+      stat(learnedStats.picks, "বাছাই মনে রাখা") + stat(Object.keys(SC).length, "শর্টকাট");
+    $("words").innerHTML = WORDS_LEARNED.length ? WORDS_LEARNED.map((x, i) =>
+      `<div class="item word"><span class="t">${x.w}</span><span class="r">${x.r}</span>` +
+      `<span class="n${x.n < 2 ? " wait" : ""}">${x.n < 2 ? "আরও ১ বার" : bn(x.n) + " বার"}</span>` +
+      `<span class="x" data-w="${i}" title="ভুলে যাও"><svg class="i"><use href="#i-x"/></svg></span></div>`).join("")
+      : `<div class="empty">এখনো কোনো নতুন শব্দ শেখেনি।<br>অভিধানে নেই এমন একটা শব্দ (যেমন একটা নাম) দুবার লিখে দেখুন।</div>`;
+    $("learned-count").textContent = learned ? `${bn(learned)}টা নতুন শব্দ শিখেছে।` : "এখনো কোনো নতুন শব্দ শেখেনি।";
+    $("forget-all").textContent = confirmForget ? "নিশ্চিত? আবার চাপুন" : "সব ভুলে যাও";
+  }
+  $("words").onclick = e => {
+    const x = e.target.closest("[data-w]"); if (!x) return;
+    WORDS_LEARNED.splice(+x.dataset.w, 1); drawLearned();
+  };
+  $("forget-all").onclick = () => {
+    if (!confirmForget) { confirmForget = true; learnMsg("নতুন শব্দ, শব্দজোড় আর মনে রাখা বাছাই সব মুছে যাবে। শর্টকাট থাকবে।"); drawLearned(); return; }
+    confirmForget = false; WORDS_LEARNED = []; learnedStats = { pairs: 0, picks: 0 };
+    learnMsg("সব ভুলে গেছে। শর্টকাটগুলো আছে।"); drawLearned();
+  };
+  $("export").onclick = () => { confirmForget = false; learnMsg("<b>nukta-bangla-backup.json</b> সেভ হয়েছে। এটা দিয়ে অন্য কম্পিউটারে ইমপোর্ট করা যাবে।"); drawLearned(); };
+  $("import").onclick = () => {
+    confirmForget = false;
+    WORDS_LEARNED.push({ w: "সোহেল", r: "sohel", n: 4 }); learnedStats.pairs += 120; learnedStats.picks += 9;
+    learnMsg(`ইমপোর্ট হয়েছে, আগের শেখার সঙ্গে মিলে গেছে: ${bn(1)}টা শব্দ, ${bn(120)}টা শব্দজোড়, ${bn(9)}টা বাছাই।<br>` +
+      `<b>asw</b> শর্টকাট দুই জায়গাতেই আছে, লেখা আলাদা: এখানে «${SC.asw || "—"}», ফাইলে «সালাম»।<br>` +
+      `<button class="btn" id="keep-mine">এখানেরটা রাখুন</button><button class="btn" id="take-file">ফাইলেরটা নিন</button>`);
+    drawLearned();
+  };
+  $("learn-msg").onclick = e => {
+    if (e.target.id === "take-file") { SC.asw = "সালাম"; draw(); learnMsg("ফাইলের শর্টকাট নেওয়া হয়েছে।"); }
+    else if (e.target.id === "keep-mine") learnMsg("এখানের শর্টকাট রাখা হয়েছে।");
+  };
+  $("open-learned").onclick = () => $("learn").scrollIntoView({ behavior: "smooth", block: "center" });
+  drawLearned();
+  document.querySelectorAll(".mode").forEach(m => m.addEventListener("click", () =>
+    $("learned-card").classList.toggle("disabled", m.dataset.mode === "only")));
 
   if (location.hash === "#phonetic") document.querySelector('[data-layout="phonetic"]').click();
 </script>

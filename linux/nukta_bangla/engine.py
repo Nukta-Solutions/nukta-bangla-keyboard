@@ -157,6 +157,9 @@ class Engine:
 
         elif kind == "sign":
             if syllable.is_empty or (not syllable.has_cluster and syllable.last_is_hasanta):
+                # A lone ্ can't carry ং ঃ ঁ (কে, g, Q would type কে্ং): it was a mistake.
+                if syllable.last_is_hasanta:
+                    syllable.remove_last()
                 self._commit_syllable()
                 self._committed += key[1]
             else:
@@ -189,8 +192,8 @@ class Engine:
         waiting = self._syllable.waiting_kar
         if waiting is not None:
             # Finished with a single press pending: same text classic would give (ক + ে = কে).
+            # (A waiting kar comes only before any other kar or sign, so it simply goes last.)
             self._syllable.remove_last()
-            self._committed += self._syllable.rendered + waiting
-        else:
-            self._committed += self._syllable.rendered
+            self._syllable.append(("preKar", waiting))
+        self._committed += self._syllable.rendered
         self._syllable = Syllable()

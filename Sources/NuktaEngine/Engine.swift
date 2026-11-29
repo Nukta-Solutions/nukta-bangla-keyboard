@@ -149,6 +149,8 @@ public final class Engine {
 
         case .sign(let s):
             if syllable.isEmpty || (!syllable.hasCluster && syllable.lastIsHasanta) {
+                // A lone ্ can't carry ং ঃ ঁ (কে, g, Q would type কে্ং): it was a mistake.
+                if syllable.lastIsHasanta { syllable.removeLast() }
                 commitSyllable()
                 committed += s
             } else {
@@ -197,11 +199,11 @@ public final class Engine {
     private func commitSyllable() {
         if case .waitingKar(let k) = syllable.tokens.last {
             // Finished with a single press pending: same text classic would give (ক + ে = কে).
+            // (A waiting kar comes only before any other kar or sign, so it simply goes last.)
             syllable.removeLast()
-            committed += syllable.rendered + k
-        } else {
-            committed += syllable.rendered
+            syllable.append(.preKar(k))
         }
+        committed += syllable.rendered
         syllable = Syllable()
     }
 }

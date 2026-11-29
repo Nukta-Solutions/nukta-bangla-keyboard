@@ -282,7 +282,8 @@ final class EngineTests: XCTestCase {
         let e = Engine()
         XCTAssertEqual(e.process(character: "d")?.display, "\u{09BF}")
         XCTAssertEqual(e.process(character: "j")?.display, "কি")
-        XCTAssertEqual(e.process(character: "g")?.display, "ক্\u{09BF}")
+        // The ্ waits for its consonant; ি can't follow it, so the syllable reads কি meanwhile.
+        XCTAssertEqual(e.process(character: "g")?.display, "কি")
         XCTAssertEqual(e.process(character: "k")?.display, "ক্তি")
         let next = e.process(character: "h")!
         XCTAssertEqual(next.committed, "ক্তি")
@@ -394,6 +395,16 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(type("vcjgk"), "রক্তে")
         // A lone ্ (nothing to sit on) still waits.
         XCTAssertEqual(visibleAfter("g")?.visible, "")
+    }
+
+    /// A ্ pressed by mistake before a kar or ং ঃ ঁ is left out instead of typing a broken letter
+    /// (ক্েং with a dotted circle). Where ্ can stand (ক্, ক্ত) nothing changes.
+    func testStrayHasantaIsLeftOut() {
+        for (keys, text) in [("cjgQ", "কেং"), ("jgAf", "র্কা"), ("jgQ", "কং"), ("jcgQ", "কেং"), ("jgAc", "র্কে"),
+                             ("cjg", "কে"), ("djg", "কি"), ("jg", "ক্"), ("cjgk", "ক্তে"), ("jgAk", "র্ক্ত"),
+                             ("jgd", "কই"), ("jgg", "ক্\u{200C}")] {
+            XCTAssertEqual(type(keys), text, keys)
+        }
     }
 
     /// What follows a ি ে ৈ typed ahead, before its consonant, shows too: c f → ো, c Q → েং.

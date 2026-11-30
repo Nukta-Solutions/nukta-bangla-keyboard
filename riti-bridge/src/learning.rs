@@ -309,18 +309,6 @@ pub fn clear(directory: &Path) -> bool {
         & JsonFile::new(directory, RITI_PICKS).write(&empty)
 }
 
-/// Forgets the word pairs only, the new words stay: for turning pair counting off.
-pub fn clear_pairs(directory: &Path) -> bool {
-    let mut learning = Learning::new(directory);
-    learning.reload();
-    if learning.pairs.is_empty() {
-        return true;
-    }
-    learning.pairs.clear();
-    learning.save();
-    learning.pairs.is_empty()
-}
-
 /// Everything learned and the shortcuts, as one file for the user to keep or move.
 pub fn export(directory: &Path) -> String {
     let mut learning = Learning::new(directory);
@@ -521,15 +509,6 @@ pub unsafe extern "C" fn nukta_data_clear(directory: *const c_char) -> bool {
     from_c(directory).is_some_and(|d| clear(Path::new(d)))
 }
 
-/// Forgets the word pairs only (pair counting turned off). True if they went.
-///
-/// # Safety
-/// `directory` must be a NUL-terminated string.
-#[no_mangle]
-pub unsafe extern "C" fn nukta_data_clear_pairs(directory: *const c_char) -> bool {
-    from_c(directory).is_some_and(|d| clear_pairs(Path::new(d)))
-}
-
 /// Everything learned and the shortcuts, as the text of one export file.
 ///
 /// # Safety
@@ -603,19 +582,6 @@ mod tests {
         assert_eq!(learning.pair_count(), 0);
         assert!(learning.completions("raf").is_empty());
         assert!(!learning.forget("রাফসান"));
-    }
-
-    #[test]
-    fn turning_pair_counting_off_forgets_the_pairs_only() {
-        let directory = fresh_directory();
-        let mut learning = Learning::new(&directory);
-        learning.committed("rafsan", "রাফসান", true, Some("আমি"));
-        learning.committed("rafsan", "রাফসান", true, Some("আমি"));
-        assert_eq!(learning.pair_count(), 1);
-        assert!(clear_pairs(&directory));
-        assert_eq!(learning.pair_count(), 0, "a process holding the old pairs sees them go");
-        assert!(learning.is_learned("রাফসান"));
-        assert!(clear_pairs(&directory));
     }
 
     #[test]

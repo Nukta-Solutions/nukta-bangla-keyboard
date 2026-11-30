@@ -11,7 +11,7 @@ import CRiti
 ///   shortcuts) to one file, or importing such a file.
 public final class Learning {
     /// One new word the keyboard has seen.
-    public struct Word {
+    public struct Word: Equatable {
         public let word: String
         public let roman: String
         public let count: Int
@@ -20,7 +20,7 @@ public final class Learning {
     }
 
     /// How much has been learned.
-    public struct Summary {
+    public struct Summary: Equatable {
         public var learned = 0
         public var learning = 0
         public var pairs = 0
@@ -107,12 +107,6 @@ public final class Learning {
     @discardableResult
     public static func clear(directory: URL) -> Bool {
         directory.path.withCString { nukta_data_clear($0) }
-    }
-
-    /// Forgets the word pairs only, for turning pair counting off. True if they went.
-    @discardableResult
-    public static func clearPairs(directory: URL) -> Bool {
-        directory.path.withCString { nukta_data_clear_pairs($0) }
     }
 
     /// Everything learned and the shortcuts, as the text of one file.

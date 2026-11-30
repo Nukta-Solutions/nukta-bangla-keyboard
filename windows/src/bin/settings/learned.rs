@@ -91,7 +91,7 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
     for (n, label) in [
         (s.learned, "নতুন শব্দ"),
         (s.learning, "শিখছে"),
-        (s.pairs, "শব্দজোড়"),
+        // No word pairs: they aren't counted until features 1 and 4 (docs/smart-typing-plan.md).
         (s.picks, "বাছাই মনে রাখা"),
         (s.shortcuts, "শর্টকাট"),
     ] {
@@ -218,7 +218,7 @@ pub(super) fn forget_all() {
         state.conflicts.clear();
         if !state.confirm_forget {
             state.confirm_forget = true;
-            state.message = Some("নতুন শব্দ, শব্দজোড় আর মনে রাখা বাছাই সব মুছে যাবে। শর্টকাট থাকবে।".to_owned());
+            state.message = Some("নতুন শব্দ আর মনে রাখা বাছাই সব মুছে যাবে। শর্টকাট থাকবে।".to_owned());
             return;
         }
         state.confirm_forget = false;
@@ -259,8 +259,8 @@ pub(super) fn import(window: HWND) {
             Err(_) => state.message = Some("এটা নুকতা বাংলার এক্সপোর্ট ফাইল নয়।".to_owned()),
             Ok(report) => {
                 let mut message = format!(
-                    "ইমপোর্ট হয়েছে, আগের শেখার সঙ্গে মিলে গেছে: {}টা শব্দ, {}টা শব্দজোড়, {}টা বাছাই, {}টা নতুন শর্টকাট।",
-                    bangla(report.words), bangla(report.pairs), bangla(report.picks), bangla(report.shortcuts)
+                    "ইমপোর্ট হয়েছে, আগের শেখার সঙ্গে মিলে গেছে: {}টা শব্দ, {}টা বাছাই, {}টা নতুন শর্টকাট।",
+                    bangla(report.words), bangla(report.picks), bangla(report.shortcuts)
                 );
                 if !report.conflicts.is_empty() {
                     let list: Vec<String> = report

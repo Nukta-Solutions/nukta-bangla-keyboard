@@ -29,7 +29,7 @@ class PhoneticOptions:
     __slots__ = ("mode", "autocorrect", "emoji", "english_word", "colon_is_bisarga", "word_pairs")
 
     def __init__(self, mode=PHONETIC_FIRST, autocorrect=True, emoji=True, english_word=True,
-                 colon_is_bisarga=False, word_pairs=True):
+                 colon_is_bisarga=False, word_pairs=False):
         self.mode = mode
         self.autocorrect = autocorrect
         #: List the typed roman word itself.
@@ -37,8 +37,9 @@ class PhoneticOptions:
         self.emoji = emoji
         #: False: ":" types a colon. True: it types ঃ, as in Avro.
         self.colon_is_bisarga = colon_is_bisarga
-        #: Count which word follows which. Turned off, no pair is counted; the settings forget
-        #: the ones already counted.
+        #: Count which word follows which, and (features 1 and 4) suggest by it. Turned off,
+        #: neither; the pairs already counted stay.
+        #: Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
         self.word_pairs = word_pairs
 
     def _fields(self):

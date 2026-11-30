@@ -342,7 +342,7 @@ class PhoneticComposerTests(unittest.TestCase):
         self.assertEqual(Learning(rig.directory).words(), [])
 
     def test_word_pairs_are_counted_across_a_space_only(self):
-        rig = self.rig()
+        rig = self.rig(word_pairs=True)
         rig.type("ami␣bhalo␣achi⏎kemon␣")
         self.assertEqual(learning.summary(rig.directory)["pairs"], 2)
 
@@ -352,7 +352,6 @@ class PhoneticComposerTests(unittest.TestCase):
         self.assertEqual(learning.summary(rig.directory)["pairs"], 0)
         # New words are still learned.
         self.assertEqual(rig.type("raf").candidates[1], "রাফসান")
-        self.assertTrue(learning.clear_pairs(rig.directory))
 
     def test_the_pick_memory_carries_over_from_before(self):
         # The file older versions wrote, in the same place and format.

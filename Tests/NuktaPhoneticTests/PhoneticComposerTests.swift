@@ -278,7 +278,6 @@ final class PhoneticComposerTests: XCTestCase {
         XCTAssertEqual(Learning.summary(directory: rig.directory).pairs, 0)
         // New words are still learned.
         XCTAssertEqual(rig.type("raf").composer.candidates[1], "রাফসান")
-        XCTAssertTrue(Learning.clearPairs(directory: rig.directory))
     }
 
     // MARK: Typos (riti-bridge/src/typos.rs)
@@ -331,7 +330,7 @@ final class PhoneticComposerTests: XCTestCase {
     }
 
     func testWordPairsAreCountedAcrossASpaceOnly() {
-        let rig = Rig().type("ami␣bhalo␣achi⏎kemon␣")
+        let rig = Rig { $0.wordPairs = true }.type("ami␣bhalo␣achi⏎kemon␣")
         XCTAssertEqual(Learning.summary(directory: rig.directory).pairs, 2)
     }
 

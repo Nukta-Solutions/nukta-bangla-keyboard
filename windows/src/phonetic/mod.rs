@@ -59,7 +59,8 @@ pub struct PhoneticOptions {
     /// False: ":" types a colon. True: it types ঃ, as in Avro.
     pub colon_is_bisarga: bool,
     /// Count which word follows which (for ranking by the previous word and next-word suggestions).
-    /// Turned off, no pair is counted; the settings forget the ones already counted.
+    /// Turned off, neither: no pair is counted or suggests; those counted stay.
+    /// Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
     pub word_pairs: bool,
 }
 
@@ -71,7 +72,7 @@ impl Default for PhoneticOptions {
             emoji: true,
             english_word: true,
             colon_is_bisarga: false,
-            word_pairs: true,
+            word_pairs: false,
         }
     }
 }

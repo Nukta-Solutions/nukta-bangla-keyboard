@@ -417,7 +417,7 @@ fn dictionary_words_and_english_are_not_learned() {
 #[test]
 fn word_pairs_are_counted_across_a_space_only() {
     let directory = fresh_directory();
-    let mut rig = Rig::in_directory(|_| {}, directory.clone());
+    let mut rig = Rig::in_directory(|o| o.word_pairs = true, directory.clone());
     rig.type_keys("ami␣bhalo␣achi⏎kemon␣");
     // আমি → ভালো, ভালো → আছি; not আছি → কেমন, across the new line.
     assert_eq!(nukta_riti::learning::Learning::new(&directory).pair_count(), 2);

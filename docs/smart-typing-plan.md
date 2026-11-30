@@ -14,6 +14,11 @@ engine, so the same features reach macOS, Windows, Linux and the future mobile k
 | 5 | Own shortcuts (`asw` → আসসালামু আলাইকুম) | a list in settings | new |
 | 6 | Control over learned data: delete, export, import | buttons in settings | new |
 
+Put off on 2026-11-30: 1 and 4 (and with them the word-pair switch in 6), until the mobile keyboard, where
+next-word suggestions matter most; on a desktop the pick memory already covers most of 1. Meanwhile no pairs
+are counted (`word_pairs` defaults to off on every platform) and the switch isn't shown. Ready for later:
+the counter in `tools/word-pairs`, and 7 GB of IndicCorp in `C:/Users/aimas/nukta-corpus` (download.sh resumes).
+
 Dropped on 2026-11-23: grammar and standard-spelling suggestions (প্রমিত বানান, e.g. দিবে → দেবে). Not to be built.
 
 ### 1. Rank by the previous word
@@ -38,7 +43,9 @@ Dropped on 2026-11-23: grammar and standard-spelling suggestions (প্রম�
   transliteration is known there), offered second as completions (`raf` → রাফসান); Shift+Delete (⇧⌦ on a Mac)
   on one forgets it. Pairs are counted across a space only. Settings (approved preview in
   `windows/design/settings-preview.html`): built on Windows (card + `NuktaBanglaSettings.exe --learned`,
-  `windows/src/bin/settings/learned.rs`); macOS and Linux still to do.
+  `windows/src/bin/settings/learned.rs`). macOS and Linux (2026-11-30, not yet run on those systems): a settings
+  card with দেখুন… and `LearnedWindow.swift` on macOS; on Linux a "কিবোর্ড যা শিখেছে…" menu item opening a GTK
+  dialog (`learned_dialog.py`). With 1 and 4 put off, no platform shows the word-pair count.
 
 ### 3. Spelling tolerance (improvement, no new setting)
 - Already there: the dictionary search (upodesh, used by riti) matches every reading of each roman letter:
@@ -88,12 +95,18 @@ Dropped on 2026-11-23: grammar and standard-spelling suggestions (প্রম�
   including mobile.
 - Import: merges into what's there (counts are added, shortcuts with the same code ask which to keep).
 - Nothing leaves the device: no sync and no network. The exported file goes only where the user puts it.
-- Word-pair counting has a switch (decided 2026-11-29), on by default, in the learned-data dialog: "শব্দজোড়
-  গুনে রাখো". Off, no pair is counted and the pairs counted so far are forgotten (`learning::clear_pairs`,
-  C `nukta_data_clear_pairs`); new words are still learned. Option `word_pairs` / `wordPairs` in all three
-  composers; settings key `wordPairs` on Windows. UI: preview waiting for approval.
+- Word-pair counting has a switch (decided 2026-11-29, changed 2026-11-30), on by default, in the learned-data
+  dialog: "পরপর লেখা শব্দ দেখে সাজেশন". Off, the pairs neither count nor suggest (ranking by the previous word
+  and next-word suggestions, 1 and 4, from the user's pairs), and nothing is deleted: on again, it works as
+  before. Deleting them is "সব ভুলে যাও" only (no separate button: the user found two delete buttons
+  confusing). New words are still learned. Option `word_pairs` / `wordPairs` in all three composers;
+  settings key `wordPairs` on Windows. UI: preview waiting for approval.
 
-## Word-pair corpus for 1 and 4 (researched 2026-11-29, not decided)
+## Word-pair corpus for 1 and 4 (researched 2026-11-29, decided 2026-11-30)
+- Decided: FineWeb-2 and IndicCorp v2, no Wikipedia. Counted by `tools/word-pairs` (README there) on a
+  build machine; only dictionary words, pairs with only spaces between. The corpus (about 40 GB) is
+  downloaded once there, never by the keyboard: only the packed table ships. Still to do: blocklist,
+  packing format, attribution line.
 - Recommended: FineWeb-2 `ben_Beng` (HuggingFaceFW/fineweb-2, ODC-By 1.0, about 6.2B words of web text,
   plus Common Crawl's terms of use) for everyday Bangla, with IndicCorp v2 `bn` (ai4bharat/IndicCorpV2, CC0,
   mostly news) for formal text. No non-commercial or share-alike clause, no sign-up. The table we ship

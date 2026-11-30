@@ -45,8 +45,6 @@ char *nukta_learning_words(NuktaLearning *learning);
 /// JSON: {"learned", "learning", "pairs", "picks", "shortcuts"}.
 char *nukta_data_summary(const char *directory);
 bool nukta_data_clear(const char *directory);
-/// Forgets the word pairs only (pair counting turned off).
-bool nukta_data_clear_pairs(const char *directory);
 char *nukta_data_export(const char *directory);
 /// NULL if `text` isn't an export; else JSON {"words", "pairs", "picks", "shortcuts",
 /// "conflicts": [{"code", "here", "file"}]}.

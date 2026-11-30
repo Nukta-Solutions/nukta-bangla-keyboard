@@ -62,7 +62,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         var columns: NSView = leftColumn
         if phonetic {
             let right = Theme.vstack([suggestionsCard(width: column), ownShortcutsCard(width: column),
-                                      shortcutsCard(width: column)], spacing: Self.gap)
+                                      learnedCard(width: column), shortcutsCard(width: column)], spacing: Self.gap)
             // Side by side, each column as tall as its own cards.
             let row = NSView()
             let fit = row.heightAnchor.constraint(equalToConstant: 0)
@@ -224,6 +224,29 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     @objc private func openShortcuts(_ sender: Any?) {
         ShortcutsWindow.shared.onChange = { [weak self] in self?.render() }
         ShortcutsWindow.shared.show()
+    }
+
+    /// কিবোর্ড যা শিখেছে: how many new words, and দেখুন…, which opens their window.
+    private func learnedCard(width: CGFloat) -> NSView {
+        let inner = width - 32
+        let count = LearnedWindow.learnedCount()
+        let howMany = count == 0 ? "এখনো কোনো নতুন শব্দ শেখেনি।" : "\(Updates.banglaDigits(String(count)))টা নতুন শব্দ শিখেছে।"
+        let button = DialogButton(title: "দেখুন…", brand: false, target: self, action: #selector(openLearned(_:)))
+        let buttonWidth = button.constraints.first { $0.firstAttribute == .width }?.constant ?? 80
+        let summary = Theme.wrapping("অভিধানে নেই এমন শব্দ দুবার লিখলে কিবোর্ড শিখে নেয়, পরে শুরুটা লিখলেই দেখায়: raf → রাফসান। \(howMany)",
+                                     Fonts.ui(12.5), Theme.dim, width: inner - buttonWidth - 16)
+        let row = NSStackView(views: [summary, button])
+        row.spacing = 16
+        row.alignment = .centerY
+        let card = Self.card([Theme.heading("book", "কিবোর্ড যা শিখেছে"), row], width: width)
+        // New words are learned while typing with a list: not in phonetic-only.
+        if Settings.typingMode == .phoneticOnly { card.disable() }
+        return card
+    }
+
+    @objc private func openLearned(_ sender: Any?) {
+        LearnedWindow.shared.onChange = { [weak self] in self?.render() }
+        LearnedWindow.shared.show()
     }
 
     private func shortcutsCard(width: CGFloat) -> NSView {

@@ -144,7 +144,7 @@ impl Settings {
 
     /// Count which word follows which. On unless turned off.
     pub fn word_pairs(&self) -> bool {
-        self.flag("wordPairs", true)
+        self.flag("wordPairs", false)
     }
 
     pub fn popup_position(&self) -> PopupPosition {
@@ -231,7 +231,8 @@ impl Settings {
         self.set("colonIsBisarga", on.into());
     }
 
-    /// Turned off, the pairs counted so far are forgotten too (`nukta_riti::learning::clear_pairs`).
+    /// Turned off, no pair is counted and (features 1 and 4) none suggests; those counted stay.
+    /// Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
     pub fn set_word_pairs(&mut self, on: bool) {
         self.set("wordPairs", on.into());
     }

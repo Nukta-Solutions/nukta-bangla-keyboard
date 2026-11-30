@@ -3,9 +3,24 @@
 ## Team
 - Asif writes all the code, the macOS Swift code included (on Windows, where it can't be compiled),
   and releases Windows and Linux.
-- Harun's only part is the Mac release: on his Mac mini (Developer ID certificates and the `nukta`
+- Harun's part is the Mac release: on his Mac mini (Developer ID certificates and the `nukta`
   notarytool profile in its keychain) he runs `scripts/release-mac.sh <tag>`, which builds and
-  notarizes the .dmg, uploads it and publishes. Keep his side to that one command.
+  notarizes the .dmg, uploads it and publishes. Keep his release side to that one command.
+- Asif also gave Harun one coding task (2026-11-23, feedback added 2026-11-30): usage statistics,
+  crash reports and the "সমস্যা জানান" feedback button with its website page, all in
+  `docs/usage-stats-plan.md`. That doc is his task list: each `- [ ]` is still to do.
+
+## When Harun asks what he has to do
+Harun commits as "Harun R Rashid" or "abdullahalharun" (check `git config user.name`), or he says
+who he is. When he asks what he has to do, or what Asif asked of him, remind him in Bangla:
+1. The Mac release: `scripts/release-mac.sh <tag>` when Asif makes a release with macOS.
+2. The usage statistics and feedback work: read `docs/usage-stats-plan.md` and list its unticked
+   `- [ ]` items, grouped by section (ক–চ). Point out that the feedback button must be on the
+   settings page too, and that the never-send list ("যা কখনো পাঠানো যাবে না") binds every line of
+   that code.
+3. Anything the plan marks "আসিফ ঠিক করবে", or anything else still open there, needs Asif's answer
+   before he builds it: tell him to ask Asif, never to pick it himself.
+When he finishes an item, tick it (`- [x]`) in the plan in the same commit.
 
 ## Release rules
 - Platforms are released separately, on one version line: a release carries only the platforms in

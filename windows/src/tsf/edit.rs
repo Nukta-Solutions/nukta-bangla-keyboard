@@ -15,7 +15,7 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::TextServices::{
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfEditSession, ITfEditSession_Impl,
-    ITfInsertAtSelection, ITfRange, GUID_PROP_ATTRIBUTE, INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END,
+    ITfInsertAtSelection, ITfRange, GUID_PROP_ATTRIBUTE, GUID_PROP_LANGID,INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END,
     TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
     TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
 };
@@ -95,11 +95,13 @@ pub(super) fn commit(ec: u32, context: &ITfContext, composition: Option<ITfCompo
             let range = composition.GetRange()?;
             range.SetText(ec, 0, &text)?;
             clear_attribute(ec, context, &range);
+            set_bangla(ec, context, &range);
             move_cursor_to_end(ec, context, &range)?;
             composition.EndComposition(ec)?;
         } else if !text.is_empty() {
             let insert = context.cast::<ITfInsertAtSelection>()?;
             let range = insert.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &text)?;
+            set_bangla(ec, context, &range);
             move_cursor_to_end(ec, context, &range)?;
         }
     }
@@ -124,6 +126,7 @@ pub(super) fn set_composition_text(ec: u32, context: &ITfContext, composition: &
         if attribute != 0 {
             set_attribute(ec, context, &range, attribute);
         }
+        set_bangla(ec, context, &range);
         move_cursor_to_end(ec, context, &range)
     }
 }
@@ -172,6 +175,19 @@ fn set_attribute(ec: u32, context: &ITfContext, range: &ITfRange, attribute: u32
         let mut value = VARIANT::default();
         (*value.Anonymous.Anonymous).vt = VT_I4;
         (*value.Anonymous.Anonymous).Anonymous.lVal = attribute as i32;
+        let _ = property.SetValue(ec, range, &value);
+    }
+}
+
+/// Marks `range` as Bangla (Bangladesh). The keyboard is registered under English (so Windows'
+/// language indicator stays out of it), and apps that pick fonts by language (Word) would otherwise
+/// draw a kar on its no-break space, which isn't Bangla by itself, in the English font.
+fn set_bangla(ec: u32, context: &ITfContext, range: &ITfRange) {
+    unsafe {
+        let Ok(property) = context.GetProperty(&GUID_PROP_LANGID) else { return };
+        let mut value = VARIANT::default();
+        (*value.Anonymous.Anonymous).vt = VT_I4;
+        (*value.Anonymous.Anonymous).Anonymous.lVal = i32::from(super::LANGID_BANGLA);
         let _ = property.SetValue(ec, range, &value);
     }
 }

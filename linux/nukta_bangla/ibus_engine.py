@@ -148,6 +148,10 @@ class LayoutMenu:
             "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("নিজের শর্টকাট…"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: নিজের শর্টকাট (asw → আসসালামু আলাইকুম)"),
             True, True, IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "learned", IBus.PropType.NORMAL, IBus.Text.new_from_string("কিবোর্ড যা শিখেছে…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: শেখা নতুন শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
+            True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new("update", IBus.PropType.MENU,
                                             IBus.Text.new_from_string("আপডেট"), "",
                                             IBus.Text.new_from_string("নুকতা বাংলা: আপডেট"),
@@ -164,9 +168,9 @@ class LayoutMenu:
         elif name == "guide":
             from .guide_dialog import open_guide
             open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
-        elif name == "shortcuts":
+        elif name in ("shortcuts", "learned"):
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
-            open_dialog()
+            open_dialog("shortcuts_dialog" if name == "shortcuts" else "learned_dialog")
         else:
             self.switch_layout(name, state)
 

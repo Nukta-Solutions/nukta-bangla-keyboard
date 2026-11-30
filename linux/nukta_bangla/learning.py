@@ -36,7 +36,6 @@ def _lib():
             "nukta_learning_words": ([void], void),
             "nukta_data_summary": ([text], void),
             "nukta_data_clear": ([text], ctypes.c_bool),
-            "nukta_data_clear_pairs": ([text], ctypes.c_bool),
             "nukta_data_export": ([text], void),
             "nukta_data_import": ([text, text], void),
             "nukta_typo_corrections": ([text], void),
@@ -153,11 +152,6 @@ def summary(directory):
 def clear(directory):
     """Forgets everything learned; the shortcuts stay. True if it all went."""
     return _lib().nukta_data_clear(_c(directory))
-
-
-def clear_pairs(directory):
-    """Forgets the word pairs only, for turning pair counting off. True if they went."""
-    return _lib().nukta_data_clear_pairs(_c(directory))
 
 
 def export(directory):

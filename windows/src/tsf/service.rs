@@ -26,8 +26,10 @@ use windows::Win32::UI::TextServices::{
     ITfSource, ITfTextInputProcessor_Impl, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl,
     ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
 };
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetGUIThreadInfo, GUITHREADINFO, SW_SHOWNORMAL,
+    EnumChildWindows, EnumThreadWindows, GetClassNameW, GetCursorPos, GetGUIThreadInfo, IsWindowVisible, GUITHREADINFO,
+    SW_SHOWNORMAL,
 };
 
 use super::candidates::{CandidateWindow, Event};
@@ -76,6 +78,10 @@ thread_local! {
     static PHONETIC: RefCell<Option<PhoneticComposer>> = const { RefCell::new(None) };
     /// Making the composer failed (riti panicked): phonetic typing is off until settings change.
     static PHONETIC_FAILED: Cell<bool> = const { Cell::new(false) };
+    /// This app doesn't draw the composition itself: Windows shows it in a box of its own, in a
+    /// font of its own. Seen once, the word in progress stays out of the app's text (our popup shows
+    /// it) and only finished text goes in, in the app's own font.
+    static NO_INLINE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Runs `f` on this thread's composer, making it first if needed. None if phonetic typing can't
@@ -286,8 +292,13 @@ impl TextService_Impl {
 
     fn show_bijoy(&self, context: &ITfContext, out: bijoy::Output) {
         // `visible`, not `display`: a kar waiting for its consonant stays off screen.
-        if self.update(context, out.committed, out.visible, true).is_err() {
+        let visible = bijoy_visible(out.visible);
+        let preview = visible.clone();
+        if self.update(context, out.committed, visible, true).is_err() {
             self.state.borrow_mut().bijoy.reset();
+            self.hide_candidates();
+        } else if NO_INLINE.with(Cell::get) {
+            self.show_candidates(None, &preview);
         }
     }
 
@@ -313,6 +324,7 @@ impl TextService_Impl {
 
     /// Puts a phonetic result into the app and updates the suggestion list.
     fn apply_phonetic(&self, context: &ITfContext, out: phonetic::Output, sync: bool) {
+        let preview = out.marked.clone();
         let rect = match self.update(context, out.insert, out.marked, sync) {
             Ok(rect) => rect,
             Err(_) => {
@@ -320,7 +332,7 @@ impl TextService_Impl {
                 None
             }
         };
-        self.show_candidates(rect);
+        self.show_candidates(rect, &preview);
     }
 
     // MARK: Writing
@@ -336,6 +348,12 @@ impl TextService_Impl {
         if composition.is_none() && committed.is_empty() && composing.is_empty() {
             return Ok(None);
         }
+        // Windows drawing our composition in its own box (the app can't): from now on, keep it out.
+        if sync && composition.is_some() && !NO_INLINE.with(Cell::get) && system_draws_composition() {
+            NO_INLINE.with(|no_inline| no_inline.set(true));
+        }
+        let no_inline = NO_INLINE.with(Cell::get);
+        let previewing = no_inline && !composing.is_empty();
         let sink: ITfCompositionSink = self.to_interface();
         let result: Rc<RefCell<(Option<ITfComposition>, Option<RECT>)>> = Rc::default();
         let out = result.clone();
@@ -343,6 +361,15 @@ impl TextService_Impl {
         edit::run(&target, client, sync, move |ec| {
             let context = &session_context;
             let mut composition = composition;
+            if no_inline {
+                if let Some(composition) = composition.take() {
+                    edit::cancel_composition(ec, context, &composition)?;
+                }
+                if !committed.is_empty() {
+                    edit::commit(ec, context, None, &committed)?;
+                }
+                return Ok(());
+            }
             if !committed.is_empty() {
                 edit::commit(ec, context, composition.take(), &committed)?;
             }
@@ -371,7 +398,8 @@ impl TextService_Impl {
         }
         let (composition, rect) = result.take();
         let mut state = self.state.borrow_mut();
-        state.composition_context = composition.as_ref().map(|_| target);
+        // While previewing, the word has no composition but still belongs to this document.
+        state.composition_context = (composition.is_some() || previewing).then_some(target);
         state.composition = composition;
         Ok(rect)
     }
@@ -418,12 +446,17 @@ impl TextService_Impl {
 
     // MARK: Suggestion list
 
-    fn show_candidates(&self, rect: Option<RECT>) {
+    /// `preview`: the word or syllable in progress, shown on its own where the app can't show it
+    /// (`NO_INLINE`) and there is no list to show it in.
+    fn show_candidates(&self, rect: Option<RECT>, preview: &str) {
         let shown = with_existing_composer(|c| {
             (c.is_composing() && !c.candidates().is_empty())
                 .then(|| (c.candidates().to_vec(), c.auxiliary().to_owned(), c.selected_index()))
         })
-        .flatten();
+        .flatten()
+        .or_else(|| {
+            (NO_INLINE.with(Cell::get) && !preview.trim().is_empty()).then(|| (vec![preview.to_owned()], String::new(), 0))
+        });
         let Some((candidates, auxiliary, selected)) = shown else {
             self.hide_candidates();
             return;
@@ -479,8 +512,14 @@ impl TextService_Impl {
         };
         match event {
             Event::Pick(index) => {
-                if let Some(out) = with_existing_composer(|c| c.commit_at(index)) {
-                    self.apply_phonetic(&context, out, false);
+                let phonetic = with_existing_composer(|c| {
+                    c.is_composing().then(|| if c.candidates().is_empty() { c.commit() } else { c.commit_at(index) })
+                })
+                .flatten();
+                match phonetic {
+                    Some(out) => self.apply_phonetic(&context, out, false),
+                    // The Bijoy syllable (or a word with no list) shown on its own: finish it.
+                    None => self.commit_all(Some(&context), false),
                 }
             }
             Event::Reposition => {
@@ -837,8 +876,58 @@ fn start_bar() {
 
 /// The app this copy of the keyboard is loaded into is Notepad (Windows 11's, or the old one).
 fn host_is_notepad() -> bool {
+    host_is("notepad.exe")
+}
+
+/// The app this copy of the keyboard is loaded into is Microsoft Word.
+fn host_is_word() -> bool {
+    thread_local!(static WORD: bool = host_is("winword.exe"));
+    WORD.with(|word| *word)
+}
+
+fn host_is(program: &str) -> bool {
     std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.file_name().map(|name| name.eq_ignore_ascii_case("notepad.exe")))
+        .and_then(|exe| exe.file_name().map(|name| name.eq_ignore_ascii_case(program)))
         .unwrap_or(false)
+}
+
+/// Windows is showing the composition in a box of its own on this thread: the app (one that knows
+/// only the old IME messages and leaves them to Windows) doesn't draw it, so it comes out in
+/// Windows' font instead of the document's.
+fn system_draws_composition() -> bool {
+    unsafe extern "system" fn check(hwnd: HWND, found: LPARAM) -> BOOL {
+        let mut name = [0u16; 64];
+        let length = unsafe { GetClassNameW(hwnd, &mut name) }.max(0) as usize;
+        let class = String::from_utf16_lossy(&name[..length]);
+        match class.as_str() {
+            "NonEAComposition" | "MSCTFIME Composition" if unsafe { IsWindowVisible(hwnd) }.as_bool() => {
+                unsafe { *(found.0 as *mut bool) = true };
+                false.into()
+            }
+            // The IME windows that may hold it.
+            "IME" | "MSCTFIME UI" => {
+                let _ = unsafe { EnumChildWindows(Some(hwnd), Some(check), found) };
+                true.into()
+            }
+            _ => true.into(),
+        }
+    }
+    let mut found = false;
+    unsafe {
+        let _ = EnumThreadWindows(GetCurrentThreadId(), Some(check), LPARAM(&mut found as *mut bool as isize));
+    }
+    found
+}
+
+/// A Bijoy syllable as this app should see it while it is being typed. A ি ে ৈ waiting for its
+/// consonant sits on a no-break space; Word won't take that as the kar's base, so it adds a dotted
+/// circle beside the space and draws the kar in a non-Bangla font. Word gets the dotted circle
+/// itself as the base instead: one ◌ে, in the Bangla font, with no gap.
+fn bijoy_visible(visible: String) -> String {
+    if host_is_word() && visible.contains('\u{00A0}') {
+        visible.replace('\u{00A0}', "\u{25CC}")
+    } else {
+        visible
+    }
 }

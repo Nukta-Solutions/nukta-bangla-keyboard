@@ -1,0 +1,13 @@
+[package]
+name = "word-pairs"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Counts which dictionary word follows which in a Bangla text corpus (features 1 and 4 in docs/smart-typing-plan.md). Run on a build machine, never shipped."
+
+[dependencies]
+
+[profile.release]
+codegen-units = 1
+lto = true

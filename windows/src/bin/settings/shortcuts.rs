@@ -40,6 +40,12 @@ const EDIT_HEIGHT: f32 = 24.0;
 const CODE_WIDTH: f32 = 96.0;
 const ROW_HEIGHT: f32 = 38.0;
 const WARN: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xF0A24E, 1.0);
+/// A code longer than 12 letters: the code box's border and line, and the message under it.
+const ERROR_LINE: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xE5484D, 1.0);
+const ERROR_TEXT: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xFF6B6B, 1.0);
+/// The code box takes more than a code may have, so a long one shows the red error instead of
+/// the keys just stopping.
+const CODE_BOX_LIMIT: usize = 40;
 
 const X: Icon = Icon { view: 24.0, paths: &["M18 6 6 18", "m6 6 12 12"] };
 
@@ -56,6 +62,8 @@ pub(super) struct Dialog {
     /// A code the user was warned about: pressing the button again saves it.
     pending: Option<String>,
     warning: Option<String>,
+    /// The code typed is longer than 12 letters: shown in red, and not saved.
+    too_long: bool,
     /// Where the two boxes were drawn, in content DIPs: the edit controls go inside them.
     code_box: Cell<Rect>,
     text_box: Cell<Rect>,
@@ -86,7 +94,7 @@ impl Dialog {
             };
             set_font(code, font(w!("Consolas")));
             set_font(text, font(w!("Nirmala UI")));
-            SendMessageW(code, EM_LIMITTEXT, Some(WPARAM(nukta_riti::shortcuts::MAX_CODE)), None);
+            SendMessageW(code, EM_LIMITTEXT, Some(WPARAM(CODE_BOX_LIMIT)), None);
             SendMessageW(text, EM_LIMITTEXT, Some(WPARAM(nukta_riti::shortcuts::MAX_TEXT)), None);
             let cue = |edit: HWND, text: &str| {
                 let text = wide(text);
@@ -103,6 +111,7 @@ impl Dialog {
                 editing: None,
                 pending: None,
                 warning: None,
+                too_long: false,
                 code_box: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
                 text_box: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
             }
@@ -186,13 +195,22 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     let text_box = Rect::new(text_left, y, WIDTH - PAD - button_width - 8.0 - text_left, BOX_HEIGHT);
     for frame in [code_box, text_box] {
         ctx.fill(frame, 6.0, BOX);
-        ctx.outline(frame, 6.0, BORDER);
+        ctx.outline(frame, 6.0, if d.too_long && frame.left == code_box.left { ERROR_LINE } else { BORDER });
+    }
+    if d.too_long {
+        // A red line along the bottom of the code box.
+        ctx.fill(Rect::new(code_box.left + 1.0, code_box.top + BOX_HEIGHT - 2.0, CODE_WIDTH - 2.0, 2.0), 0.0, ERROR_LINE);
     }
     d.code_box.set(code_box);
     d.text_box.set(text_box);
     ctx.primary(Rect::new(WIDTH - PAD - button_width, y, button_width, BOX_HEIGHT), label, Action::SaveShortcut, true);
     y += BOX_HEIGHT;
 
+    if d.too_long {
+        y += 8.0;
+        ctx.text("কোড ১২টা অক্ষরের বেশি হতে পারবে না।", Rect::new(PAD, y, width, 20.0), Style::new(12.5), ERROR_TEXT);
+        y += 20.0;
+    }
     if let Some(warning) = &d.warning {
         y += 10.0;
         let style = Style::new(12.5).wrap();
@@ -241,12 +259,6 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
         y += height;
     }
     y += 14.0;
-
-    let hint = "কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া (লেখার সময় সংখ্যা চাপলে তালিকা থেকে শব্দ বাছাই হয়)। কোডের ঘরে নুকতা নিজে থেকেই ইংরেজি লেখে। কোনো সারিতে ক্লিক করলে সেটা বদলানো যায়।";
-    let hint_style = Style::new(12.5).wrap();
-    let height = ctx.height(hint, hint_style, width);
-    ctx.text(hint, Rect::new(PAD, y, width, height), hint_style, DIM);
-    y += height + 14.0;
     ctx.text("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Rect::new(0.0, y, WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
     y + 18.0 + 18.0
 }
@@ -324,6 +336,7 @@ fn code_changed() {
     }
     with_app(|app| {
         if let Some(d) = app.dialog.as_mut() {
+            d.too_long = kept.chars().count() > nukta_riti::shortcuts::MAX_CODE;
             d.editing = d.list.iter().any(|(c, _)| *c == kept).then_some(kept);
             d.pending = None;
             d.warning = None;
@@ -336,6 +349,10 @@ fn code_changed() {
 pub(super) fn save() {
     let Some((code_box, text_box)) = with_app(|app| app.dialog.as_ref().map(|d| (d.code, d.text))).flatten() else { return };
     let (typed_code, typed_text) = (window_text(code_box), window_text(text_box));
+    // Too long: the red error under the box already says so.
+    if typed_code.chars().count() > nukta_riti::shortcuts::MAX_CODE {
+        return focus_code();
+    }
     let warn = |warning: String, pending: Option<String>| {
         with_app(|app| {
             if let Some(d) = app.dialog.as_mut() {
@@ -346,7 +363,7 @@ pub(super) fn save() {
         refresh();
     };
     let Some(code) = normalize_code(&typed_code) else {
-        return warn("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া।".to_owned(), None);
+        return warn("কোড অন্তত ২টা ইংরেজি অক্ষর।".to_owned(), None);
     };
     let text = match normalize_text(&typed_text) {
         Ok(text) => text,

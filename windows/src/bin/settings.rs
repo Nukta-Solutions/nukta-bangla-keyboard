@@ -25,6 +25,8 @@
 //! NuktaBanglaSettings.exe --update-background   the same, without taking the keyboard
 //! NuktaBanglaSettings.exe --learned            কিবোর্ড যা শিখেছে: what it learned (app/learned.rs)
 //! NuktaBanglaSettings.exe --shortcuts          নিজের শর্টকাট: the user's shortcuts (app/shortcuts.rs)
+//! NuktaBanglaSettings.exe --bijoy-layout       বিজয় লেআউট: the keyboard drawn out (app/guide.rs)
+//! NuktaBanglaSettings.exe --phonetic-guide     ফোনেটিক গাইড: how to type phonetic (app/guide.rs)
 //! NuktaBanglaSettings.exe --enable   add নুকতা বাংলা to this user's keyboards
 //! NuktaBanglaSettings.exe --show-bar show the top bar from now on (after every install)
 //! NuktaBanglaSettings.exe --first-install   English, ফোনেটিক for F12, ফোনেটিক আগে typing
@@ -50,6 +52,8 @@ mod app {
     mod shortcuts;
     #[path = "../settings/learned.rs"]
     mod learned;
+    #[path = "../settings/guide.rs"]
+    mod guide;
 
     use std::cell::RefCell;
     use std::time::{Duration, Instant};
@@ -78,6 +82,8 @@ mod app {
     const UPDATE_CLASS: PCWSTR = w!("NuktaBanglaUpdate");
     const SHORTCUTS_CLASS: PCWSTR = w!("NuktaBanglaShortcuts");
     const LEARNED_CLASS: PCWSTR = w!("NuktaBanglaLearned");
+    const BIJOY_CLASS: PCWSTR = w!("NuktaBanglaBijoyLayout");
+    const PHONETIC_CLASS: PCWSTR = w!("NuktaBanglaPhoneticGuide");
     /// Re-reads the settings file now and then: the layout can change from the top bar meanwhile.
     const WATCH_TIMER: usize = 1;
     /// The update dialog's buttons start answering a second after it opens.
@@ -177,6 +183,9 @@ mod app {
         Direction(PopupDirection),
         AutoUpdate,
         CheckNow,
+        /// বিজয় লেআউট দেখুন / ফোনেটিক গাইড দেখুন, under the layout picker.
+        OpenBijoyLayout,
+        OpenPhoneticGuide,
         /// সাজান…: opens the shortcuts dialog.
         OpenShortcuts,
         // The shortcuts dialog: its button, and a row or its × (by index in the list).
@@ -206,6 +215,8 @@ mod app {
         Update,
         Shortcuts,
         Learned,
+        BijoyLayout,
+        PhoneticGuide,
     }
 
     /// Where the update dialog's ডাউনলোড is.
@@ -320,6 +331,8 @@ mod app {
             "--update-background" => run_window(Screen::Update, false),
             "--shortcuts" => run_window(Screen::Shortcuts, true),
             "--learned" => run_window(Screen::Learned, true),
+            "--bijoy-layout" => run_window(Screen::BijoyLayout, true),
+            "--phonetic-guide" => run_window(Screen::PhoneticGuide, true),
             _ => run_window(Screen::Settings, true),
         }
     }
@@ -339,6 +352,8 @@ mod app {
             Screen::Update => (UPDATE_CLASS, "নুকতা বাংলা আপডেট", UPDATE_WIDTH),
             Screen::Shortcuts => (SHORTCUTS_CLASS, "নুকতা বাংলা — নিজের শর্টকাট", shortcuts::WIDTH),
             Screen::Learned => (LEARNED_CLASS, "নুকতা বাংলা — কিবোর্ড যা শিখেছে", learned::WIDTH),
+            Screen::BijoyLayout => (BIJOY_CLASS, "নুকতা বাংলা — বিজয় লেআউট", guide::BIJOY_WIDTH),
+            Screen::PhoneticGuide => (PHONETIC_CLASS, "নুকতা বাংলা — ফোনেটিক গাইড", guide::PHONETIC_WIDTH),
         };
         unsafe {
             // One window of each: a second start brings the first forward.
@@ -379,7 +394,9 @@ mod app {
             let title = wide(title);
             let style = match screen {
                 Screen::Settings => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                Screen::About | Screen::Update | Screen::Learned => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+                Screen::About | Screen::Update | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide => {
+                    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU
+                }
                 // Its text boxes are child windows: drawing stays off them.
                 Screen::Shortcuts => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
             };
@@ -432,7 +449,7 @@ mod app {
                 Screen::Update => {
                     SetTimer(Some(window), GUARD_TIMER, GUARD.as_millis() as u32, None);
                 }
-                Screen::About => {}
+                Screen::About | Screen::BijoyLayout | Screen::PhoneticGuide => {}
                 Screen::Shortcuts => shortcuts::focus_code(),
                 Screen::Learned => {
                     // Typing in an app meanwhile learns more: shown as it happens.
@@ -494,6 +511,8 @@ mod app {
                 Screen::Update => draw_update(&mut ctx, app.release.as_ref(), true, app.download),
                 Screen::Shortcuts => app.dialog.as_ref().map_or(400.0, |d| shortcuts::draw(&mut ctx, d)),
                 Screen::Learned => app.learned.as_ref().map_or(400.0, |state| learned::draw(&mut ctx, state)),
+                Screen::BijoyLayout => guide::draw_bijoy(&mut ctx),
+                Screen::PhoneticGuide => guide::draw_phonetic(&mut ctx),
             };
             app.height = height;
             height
@@ -508,6 +527,8 @@ mod app {
             Screen::Update => UPDATE_WIDTH,
             Screen::Shortcuts => shortcuts::WIDTH,
             Screen::Learned => learned::WIDTH,
+            Screen::BijoyLayout => guide::BIJOY_WIDTH,
+            Screen::PhoneticGuide => guide::PHONETIC_WIDTH,
         }
     }
 
@@ -882,7 +903,15 @@ mod app {
             let style = Style::new(12.5).wrap();
             let height = ctx.height(hint, style, inner_width);
             ctx.text(hint, Rect::new(inner, y, inner_width, height), style, DIM);
-            y += height + 10.0;
+            y += height + 12.0;
+            // How to type in the layout picked: its own window.
+            let (label, action) = match layout {
+                Layout::Bijoy => ("বিজয় লেআউট দেখুন", Action::OpenBijoyLayout),
+                Layout::Phonetic => ("ফোনেটিক গাইড দেখুন", Action::OpenPhoneticGuide),
+            };
+            let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 28.0;
+            ctx.button(Rect::new(inner, y, button_width, 34.0), label, action, true);
+            y += 34.0 + 12.0;
             ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
             y += 10.0;
             ctx.text("টগল সাউন্ড", Rect::new(inner, y, inner_width - 56.0, 22.0), Style::new(14.0), INK);
@@ -1332,6 +1361,8 @@ mod app {
         match action {
             Action::CheckNow => return check_now(),
             Action::OpenShortcuts => return run_self("--shortcuts"),
+            Action::OpenBijoyLayout => return run_self("--bijoy-layout"),
+            Action::OpenPhoneticGuide => return run_self("--phonetic-guide"),
             Action::SaveShortcut => return shortcuts::save(),
             Action::EditShortcut(index) => return shortcuts::edit(index),
             Action::RemoveShortcut(index) => return shortcuts::remove(index),
@@ -1588,6 +1619,12 @@ mod app {
                             Screen::About => {
                                 draw_about(&mut ctx, app.check);
                             }
+                            Screen::BijoyLayout => {
+                                guide::draw_bijoy(&mut ctx);
+                            }
+                            Screen::PhoneticGuide => {
+                                guide::draw_phonetic(&mut ctx);
+                            }
                             Screen::Update => {
                                 draw_update(&mut ctx, app.release.as_ref(), app.opened.elapsed() >= GUARD, app.download);
                             }
@@ -1679,7 +1716,7 @@ mod app {
             WM_KEYDOWN if wparam.0 as u16 == VK_ESCAPE.0 => {
                 // Esc closes the About box; in the update dialog it is "পরে".
                 match with_app(|app| app.screen) {
-                    Some(Screen::About | Screen::Shortcuts | Screen::Learned) => unsafe {
+                    Some(Screen::About | Screen::Shortcuts | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide) => unsafe {
                         let _ = DestroyWindow(window);
                     },
                     Some(Screen::Update) if !guarded() => update_choice(Action::Later),

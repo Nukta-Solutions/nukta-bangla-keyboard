@@ -136,6 +136,14 @@ class LayoutMenu:
         update_items.append(IBus.Property.new(
             "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট খুঁজুন"),
             "", blank, True, True, IBus.PropState.UNCHECKED, None))
+        # How to type in this layout: a window of its own (guide_dialog.py).
+        bijoy = self.engine_name == "nukta-bangla"
+        properties.append(IBus.Property.new(
+            "guide", IBus.PropType.NORMAL,
+            IBus.Text.new_from_string("বিজয় লেআউট দেখুন…" if bijoy else "ফোনেটিক গাইড দেখুন…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কোন বোতামে কোন অক্ষর" if bijoy
+                                      else "নুকতা বাংলা: ইংরেজি অক্ষরে কীভাবে বাংলা লিখবেন"),
+            True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new(
             "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("নিজের শর্টকাট…"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: নিজের শর্টকাট (asw → আসসালামু আলাইকুম)"),
@@ -153,6 +161,9 @@ class LayoutMenu:
             self.register_properties(self.layout_properties())
         elif name == "update:check":
             updates.check_now()
+        elif name == "guide":
+            from .guide_dialog import open_guide
+            open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
         elif name == "shortcuts":
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
             open_dialog()

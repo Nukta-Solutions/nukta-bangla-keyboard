@@ -129,11 +129,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         segments.widthAnchor.constraint(equalToConstant: inner).isActive = true
         let hint = "⌃ Space চাপলে বাংলা চালু বা বন্ধ হয়। লেআউট মেনু বারের নু আইকন থেকেও বদলানো যায়।"
+        // How to type in the layout picked: its own window (GuideWindow).
+        let bijoy = Settings.layout == .bijoy
+        let guide = DialogButton(title: bijoy ? "বিজয় লেআউট দেখুন" : "ফোনেটিক গাইড দেখুন", brand: false,
+                                 target: self, action: #selector(openGuide(_:)))
         return Self.card([
             Theme.heading("keyboard", "কিবোর্ড লেআউট"),
             segments,
             Theme.wrapping(hint, Fonts.ui(12.5), Theme.dim, width: inner),
+            guide,
         ], width: width)
+    }
+
+    @objc private func openGuide(_ sender: Any?) {
+        (Settings.layout == .bijoy ? GuideWindow.bijoy : GuideWindow.phonetic).show()
     }
 
     private func typingCard(width: CGFloat) -> NSView {

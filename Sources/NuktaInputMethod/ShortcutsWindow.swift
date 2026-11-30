@@ -23,6 +23,11 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// A code the user was warned about: pressing the button again saves it.
     private var pending: String?
     private var warning: String?
+    /// The code typed is longer than 12 letters: shown in red, and not saved.
+    private var tooLong = false
+    /// The box takes more than a code may have, so a long one shows the red error instead of the
+    /// keys just stopping.
+    private static let codeBoxLimit = 40
 
     private static let width: CGFloat = 460
     private static let pad: CGFloat = 24
@@ -50,6 +55,12 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var textBoxWidth: NSLayoutConstraint?
     private let preview = NSTextField(labelWithString: "")
     private lazy var warningLabel = Theme.wrapping("", Fonts.ui(12.5), .hex(0xF0A24E), width: Self.inner)
+    /// A code over 12 letters: the box's border and a line along its bottom go red, with this under it.
+    private static let errorRed = NSColor.hex(0xE5484D)
+    private lazy var errorLabel = Theme.wrapping("কোড ১২টা অক্ষরের বেশি হতে পারবে না।", Fonts.ui(12.5), .hex(0xFF6B6B),
+                                                 width: Self.inner)
+    private var codeBox: NSView?
+    private let errorLine = Fill(NSColor.hex(0xE5484D))
     private let listHolder = NSView()
     private var listConstraints: [NSLayoutConstraint] = []
 
@@ -73,6 +84,15 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         textBoxWidth?.isActive = true
         let codeBox = Self.box(codeField)
         codeBox.widthAnchor.constraint(equalToConstant: Self.codeWidth).isActive = true
+        self.codeBox = codeBox
+        errorLine.translatesAutoresizingMaskIntoConstraints = false
+        codeBox.addSubview(errorLine)
+        NSLayoutConstraint.activate([
+            errorLine.leadingAnchor.constraint(equalTo: codeBox.leadingAnchor, constant: 1),
+            errorLine.trailingAnchor.constraint(equalTo: codeBox.trailingAnchor, constant: -1),
+            errorLine.bottomAnchor.constraint(equalTo: codeBox.bottomAnchor, constant: -1),
+            errorLine.heightAnchor.constraint(equalToConstant: 2),
+        ])
         buttonHolder.translatesAutoresizingMaskIntoConstraints = false
         buttonHolder.heightAnchor.constraint(equalToConstant: 34).isActive = true
         buttonWidth = buttonHolder.widthAnchor.constraint(equalToConstant: 100)
@@ -81,14 +101,13 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         row.spacing = 8
         row.alignment = .centerY
         listHolder.translatesAutoresizingMaskIntoConstraints = false
-        let hint = Theme.wrapping("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া (লেখার সময় সংখ্যা চাপলে তালিকা থেকে শব্দ বাছাই হয়)। কোডের ঘরে নিজে থেকেই ইংরেজি কিবোর্ড আসে। লেখার ঘরে বাংলা লিখুন, বা ইংরেজি অক্ষরে: তা বাংলায় বদলে যায়। কোনো সারিতে ক্লিক করলে সেটা বদলানো যায়।",
-                                  Fonts.ui(12.5), Theme.dim, width: Self.inner)
         let foot = Theme.wrapping("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Fonts.ui(12), Theme.faint, width: Self.inner,
                                   alignment: .center)
 
-        let stack = Theme.vstack([title, lead, row, preview, warningLabel, listHolder, hint, foot], spacing: 14)
+        let stack = Theme.vstack([title, lead, row, errorLabel, preview, warningLabel, listHolder, foot], spacing: 14)
         stack.setCustomSpacing(4, after: title)
         stack.setCustomSpacing(6, after: row)
+        stack.setCustomSpacing(6, after: errorLabel)
         stack.edgeInsets = NSEdgeInsets(top: 16, left: Self.pad, bottom: 18, right: Self.pad)
         window.contentView = Theme.content(stack, width: Self.width)
     }
@@ -111,6 +130,9 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         textBoxWidth?.constant = Self.inner - Self.codeWidth - width - 16
 
         updatePreview()
+        errorLabel.isHidden = !tooLong
+        errorLine.isHidden = !tooLong
+        codeBox?.layer?.borderColor = (tooLong ? Self.errorRed : Theme.border).cgColor
         warningLabel.stringValue = warning ?? ""
         warningLabel.isHidden = warning == nil
 
@@ -224,8 +246,9 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             // Only English letters stay (pasted text too). Nothing is composed in this box, so the
             // whole state can be shown again.
             let typed = codeField.stringValue
-            let kept = String(typed.filter { $0.isASCII && $0.isLetter }.lowercased().prefix(Shortcuts.maxCode))
+            let kept = String(typed.filter { $0.isASCII && $0.isLetter }.lowercased().prefix(Self.codeBoxLimit))
             if kept != typed { codeField.stringValue = kept }
+            tooLong = kept.count > Shortcuts.maxCode
             editing = store.all.contains { $0.code == kept } ? kept : nil
             update()
         } else if hadWarning {
@@ -241,8 +264,13 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func save(_ sender: Any?) {
         let code = codeField.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
         let typed = textField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (2...Shortcuts.maxCode).contains(code.count), code.allSatisfy({ $0.isASCII && $0.isLetter }) else {
-            return warn("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া।")
+        // Too long: the red error under the box already says so.
+        if code.count > Shortcuts.maxCode {
+            window?.makeFirstResponder(codeField)
+            return
+        }
+        guard code.count >= 2, code.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            return warn("কোড অন্তত ২টা ইংরেজি অক্ষর।")
         }
         guard !typed.isEmpty else { return warn("পুরো লেখাটা দিন।") }
         let text = typed.contains(where: { $0.isASCII && $0.isLetter }) ? Shortcuts.transliterated(typed) : typed
@@ -271,6 +299,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         editing = code
         pending = nil
         warning = nil
+        tooLong = false
         codeField.stringValue = code
         textField.stringValue = text
         update()
@@ -291,6 +320,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         editing = nil
         pending = nil
         warning = nil
+        tooLong = false
         codeField.stringValue = ""
         textField.stringValue = ""
         changed()

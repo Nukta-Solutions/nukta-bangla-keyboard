@@ -36,6 +36,8 @@ CSS = b"""
                border-radius: 6px; padding: 6px 10px; box-shadow: none; }
 .nukta entry:focus { border-color: #E87A1E; }
 .nukta entry.code-box { font-family: monospace; }
+.nukta entry.code-box.too-long { border-color: #E5484D; box-shadow: inset 0 -2px 0 #E5484D; }
+.nukta .error { color: #FF6B6B; font-size: 12.5px; }
 .nukta .list { background-color: #161110; border: 1px solid #2D2827; border-radius: 8px; }
 .nukta list, .nukta list row { background-color: transparent; }
 .nukta list row { border-top: 1px solid #2D2827; padding: 2px 6px 2px 12px; }
@@ -54,8 +56,10 @@ CSS = b"""
 
 LEAD = ("কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। "
         "কোডের শুধু শুরুটা মিললে কিছু আসে না।")
-HINT = ("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া (লেখার সময় সংখ্যা চাপলে তালিকা থেকে শব্দ "
-        "বাছাই হয়)। কোডের ঘরে নুকতা নিজে থেকেই ইংরেজি লেখে। কোনো সারিতে ক্লিক করলে সেটা বদলানো যায়।")
+TOO_LONG = "কোড ১২টা অক্ষরের বেশি হতে পারবে না।"
+#: The code box takes more than a code may have, so a long one shows the red error instead of the
+#: keys just stopping.
+CODE_BOX_LIMIT = 40
 
 
 def _label(text, *classes, wrap=False):
@@ -94,7 +98,7 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
 
         # The code, the text, and the button.
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.code = Gtk.Entry(max_length=store.MAX_CODE, width_chars=8, placeholder_text="কোড: asw")
+        self.code = Gtk.Entry(max_length=CODE_BOX_LIMIT, width_chars=8, placeholder_text="কোড: asw")
         self.code.get_style_context().add_class("code-box")
         # English letters whatever the layout: the engines leave a password box's keys alone.
         self.code.set_input_purpose(Gtk.InputPurpose.PASSWORD)
@@ -112,6 +116,11 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         row.pack_start(self.button, False, False, 0)
         box.pack_start(row, False, False, 0)
 
+        # A code over 12 letters: the box goes red, with this under it, and it isn't saved.
+        self.too_long = _label(TOO_LONG, "error")
+        self.too_long.set_no_show_all(True)
+        box.pack_start(self.too_long, False, False, 0)
+
         self.warning = _label("", "warn", wrap=True)
         self.warning.set_no_show_all(True)
         box.pack_start(self.warning, False, False, 0)
@@ -125,7 +134,6 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         scroller.add(self.list)
         box.pack_start(scroller, False, False, 0)
 
-        box.pack_start(_label(HINT, "dim", wrap=True), False, False, 0)
         foot = _label("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", "faint")
         foot.set_xalign(0.5)
         box.pack_start(foot, False, False, 0)
@@ -192,6 +200,10 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
             # Comes back here through "changed".
             GLib.idle_add(self._set_code, kept)
             return
+        long_code = len(kept) > store.MAX_CODE
+        self.too_long.set_visible(long_code)
+        style = self.code.get_style_context()
+        (style.add_class if long_code else style.remove_class)("too-long")
         self.editing = kept if kept in self.shortcuts.all() else None
         self._reset()
         self._fill()
@@ -219,8 +231,11 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
 
     def _save(self, *_):
         code, text = self.code.get_text().strip().lower(), self.text.get_text().strip()
-        if not 2 <= len(code) <= store.MAX_CODE or not (code.isascii() and code.isalpha()):
-            return self._warn("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া।")
+        if len(code) > store.MAX_CODE:
+            # The red error under the box already says so.
+            return self.code.grab_focus()
+        if len(code) < 2 or not (code.isascii() and code.isalpha()):
+            return self._warn("কোড অন্তত ২টা ইংরেজি অক্ষর।")
         if not text:
             return self._warn("পুরো লেখাটা দিন।")
         if code not in self.shortcuts.all() and self.pending != code:

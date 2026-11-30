@@ -162,6 +162,49 @@
   .btn.danger:hover { border-color: #C42B1C; }
   .warn .btn { margin: 6px 8px 0 0; min-height: 28px; padding: 3px 12px; }
 
+  /* বিজয় লেআউট: a modal over the settings window. */
+  .window { position: relative; }
+  .layout-btn { margin-top: 12px; }
+  .phonetic .bijoy-only { display: none; }
+  /* Its own window, owned by the settings window (which is too short with Bijoy to hold it). */
+  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 16px; z-index: 5; overflow: auto; }
+  .modal-back[hidden] { display: none; }
+  .modal { width: 812px; max-width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+           box-shadow: 0 20px 50px rgba(0,0,0,.5); padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .modal .top { display: flex; align-items: flex-start; gap: 12px; }
+  .modal .top div { flex: 1; }
+  .modal h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .modal .lead { margin: 3px 0 0; font-size: 12.5px; color: var(--dim); }
+  .modal .x { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); cursor: pointer; border: 0; background: transparent; }
+  .modal .x:hover { background: var(--box-hover); color: var(--ink); }
+  .modal .x svg { width: 15px; height: 15px; }
+  .kb { display: flex; flex-direction: column; gap: 5px; padding: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+  .kb .r { display: flex; gap: 5px; }
+  .key { position: relative; width: 48px; height: 50px; flex: none; border-radius: 6px; background: var(--box);
+         border: 1px solid var(--border); border-bottom-width: 2px; }
+  .key .l { position: absolute; left: 5px; top: 3px; font: 10.5px "Aptos", "Segoe UI", sans-serif; color: var(--faint); }
+  .key .s { position: absolute; right: 5px; top: 2px; font-size: 13px; color: #E87A1E; }
+  .key .n { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 19px; line-height: 1.2; color: var(--ink); }
+  .key.off { opacity: .35; }
+  .key.wide { width: auto; flex: 1; }
+  .key.wide .l { top: 50%; transform: translateY(-50%); left: 10px; font-size: 11.5px; }
+  .kb-legend { display: flex; gap: 18px; font-size: 12px; color: var(--dim); }
+  .kb-legend b { color: #E87A1E; font-weight: 400; }
+  .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 13px; }
+  .tips .t { color: var(--dim); }
+  .tips .t b { color: var(--ink); font-weight: 600; }
+  .tips kbd { font-size: 11.5px; padding: 1px 6px; }
+  .modal.narrow { width: 640px; }
+  .ph-sec { font-size: 12px; color: #E87A1E; font-weight: 600; margin-bottom: -6px; }
+  .pairs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .pair { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px;
+          background: var(--box); border: 1px solid var(--border); border-radius: 6px; font-size: 15px; }
+  .pair code { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--dim); }
+  .ph-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 13px; color: var(--dim); }
+  .ph-rules b { color: var(--ink); font-weight: 600; }
+  .ph-rules code { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--ink); background: var(--box);
+                   border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+
   .phonetic-only { display: none; }
   .phonetic .phonetic-only { display: block; }
   .phonetic .col.phonetic-only { display: flex; }
@@ -218,6 +261,8 @@
           <button data-layout="phonetic">ফোনেটিক<span class="sub">ami → আমি</span></button>
         </div>
         <p class="hint">F12 চাপলে বা টপ বারের নু লোগোতে ক্লিক করলে বাংলা চালু বা বন্ধ হয়।</p>
+        <button class="btn layout-btn bijoy-only" id="open-bijoy">বিজয় লেআউট দেখুন</button>
+        <button class="btn layout-btn phonetic-only" id="open-phonetic">ফোনেটিক গাইড দেখুন</button>
       </div>
 
       <div class="card phonetic-only">
@@ -295,6 +340,52 @@
     </div>
     <div class="foot">পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়</div>
   </div>
+
+  <div class="modal-back" id="bijoy-back" hidden>
+    <div class="modal" role="dialog" aria-labelledby="bijoy-title">
+      <div class="top">
+        <div>
+          <h1 id="bijoy-title">বিজয় লেআউট</h1>
+          <p class="lead">কোন বোতামে কোন অক্ষর। Shift চেপে ধরলে বোতামের ওপরের কোণের অক্ষরটা আসে।</p>
+        </div>
+        <button class="x" id="close-bijoy" title="বন্ধ করুন"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="kb" id="kb"></div>
+      <div class="kb-legend"><span>বড় অক্ষর: শুধু বোতাম</span><span><b>কমলা</b>: Shift + বোতাম</span></div>
+      <div class="tips">
+        <div class="t"><b>কার আগে:</b> <kbd>c</kbd> <kbd>j</kbd> → কে, <kbd>d</kbd> <kbd>j</kbd> → কি</div>
+        <div class="t"><b>যুক্তাক্ষর:</b> মাঝে <kbd>g</kbd> দিন, <kbd>j</kbd> <kbd>g</kbd> <kbd>k</kbd> → ক্ত</div>
+        <div class="t"><b>স্বরবর্ণ:</b> <kbd>g</kbd> তারপর কার, <kbd>g</kbd> <kbd>f</kbd> → আ, <kbd>g</kbd> <kbd>d</kbd> → ই</div>
+        <div class="t"><b>রেফ:</b> অক্ষরের পরে <kbd>A</kbd>, <kbd>j</kbd> <kbd>A</kbd> → র্ক</div>
+        <div class="t"><b>য-ফলা, র-ফলা:</b> <kbd>j</kbd> <kbd>Z</kbd> → ক্য, <kbd>j</kbd> <kbd>z</kbd> → ক্র</div>
+        <div class="t"><b>হসন্ত দেখাতে:</b> <kbd>g</kbd> দুবার, <kbd>j</kbd> <kbd>g</kbd> <kbd>g</kbd> → ক্‌</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-back" id="phonetic-back" hidden>
+    <div class="modal narrow" role="dialog" aria-labelledby="phonetic-title">
+      <div class="top">
+        <div>
+          <h1 id="phonetic-title">ফোনেটিক গাইড</h1>
+          <p class="lead">উচ্চারণ যেমন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি, bangla → বাংলা। বানান মনে না পড়লে তালিকা থেকে ঠিক শব্দটা বেছে নিন।</p>
+        </div>
+        <button class="x" id="close-phonetic" title="বন্ধ করুন"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="ph-sec">স্বরবর্ণ আর কার</div>
+      <div class="pairs" id="ph-vowels"></div>
+      <div class="ph-sec">যেসব বর্ণ একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)</div>
+      <div class="pairs" id="ph-consonants"></div>
+      <div class="ph-rules">
+        <div><b>যুক্তাক্ষর নিজেই হয়:</b> <code>kt</code> → ক্ত, <code>shikkha</code> → শিক্ষা</div>
+        <div><b>রেফ:</b> <code>rr</code>, <code>korrm</code> → কর্ম</div>
+        <div><b>য-ফলা, ব-ফলা:</b> <code>kya</code> → ক্যা, <code>sw</code> → স্ব</div>
+        <div><b>র-ফলা, ঋ-কার:</b> <code>kr</code> → ক্র, <code>krri</code> → কৃ</div>
+        <div><b>দাঁড়ি:</b> <code>.</code> → ।, ইংরেজি ডট <code>.`</code></div>
+        <div><b>হসন্ত দেখাতে:</b> <code>,,</code>, <code>k,,</code> → ক্‌</div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="dialog" id="dialog">
@@ -350,6 +441,7 @@
 
 <div class="note">
   <b>সেটিংস: নতুন ডিজাইনের প্রিভিউ</b><br>
+  • নতুন: লেআউট কার্ডে বিজয় বাছা থাকলে <b>বিজয় লেআউট দেখুন</b>, ফোনেটিক বাছা থাকলে <b>ফোনেটিক গাইড দেখুন</b>। চাপলে সেটিংসের ওপরে আলাদা উইন্ডো খোলে। ✕, Esc বা বাইরে ক্লিক করলে বন্ধ হয়।<br>
   • নতুন: <b>কিবোর্ড যা শিখেছে</b> কার্ড। <b>দেখুন…</b> চাপলে নিচের ডায়ালগ: কতটা শিখেছে, নতুন শব্দের তালিকা (× দিয়ে মোছা), এক্সপোর্ট, ইমপোর্ট আর সব ভুলে যাওয়া।<br>
   • <b>ইমপোর্ট…</b> চেপে দেখুন: একই কোডের শর্টকাট দুই জায়গায় আলাদা হলে জিজ্ঞেস করে কোনটা রাখবেন।<br>
   • <b>সব ভুলে যাও</b> একবার চাপলে নিশ্চিত হতে চায়, আবার চাপলে মোছে।<br>
@@ -481,7 +573,36 @@
   document.querySelectorAll(".mode").forEach(m => m.addEventListener("click", () =>
     $("learned-card").classList.toggle("disabled", m.dataset.mode === "only")));
 
+  // বিজয় লেআউট: [key, alone, with Shift] (windows/src/bijoy/keymap.rs). ◌ marks a kar or sign.
+  const KB = [
+    [["`"], ["1", "১"], ["2", "২"], ["3", "৩"], ["4", "৪", "৳"], ["5", "৫"], ["6", "৬"], ["7", "৭", "◌ঁ"], ["8", "৮"], ["9", "৯"], ["0", "০"], ["-"], ["="], ["Backspace", null, null, "wide"]],
+    [["Tab", null, null, "wide"], ["Q", "ঙ", "◌ং"], ["W", "য", "য়"], ["E", "ড", "ঢ"], ["R", "প", "ফ"], ["T", "ট", "ঠ"], ["Y", "চ", "ছ"], ["U", "জ", "ঝ"], ["I", "হ", "ঞ"], ["O", "গ", "ঘ"], ["P", "ড়", "ঢ়"], ["["], ["]"], ["\\", "ৎ", "◌ঃ"]],
+    [["Caps", null, null, "wide"], ["A", "◌ৃ", "র্"], ["S", "◌ু", "◌ূ"], ["D", "◌ি", "◌ী"], ["F", "◌া", "অ"], ["G", "◌্", "।"], ["H", "ব", "ভ"], ["J", "ক", "খ"], ["K", "ত", "থ"], ["L", "দ", "ধ"], [";"], ["'"], ["Enter", null, null, "wide"]],
+    [["Shift", null, null, "wide"], ["Z", "◌্র", "◌্য"], ["X", "◌ো", "◌ৌ"], ["C", "◌ে", "◌ৈ"], ["V", "র", "ল"], ["B", "ন", "ণ"], ["N", "স", "ষ"], ["M", "ম", "শ"], [","], ["."], ["/"], ["Shift", null, null, "wide"]],
+  ];
+  $("kb").innerHTML = KB.map(row => `<div class="r">${row.map(([l, n, s, wide]) =>
+    `<div class="key${wide ? " wide" : ""}${!wide && !n ? " off" : ""}"><span class="l">${esc(l)}</span>` +
+    (s ? `<span class="s">${s}</span>` : "") + (n ? `<span class="n">${n}</span>` : "") + `</div>`).join("")}</div>`).join("");
+  const showBijoy = on => { $("bijoy-back").hidden = !on; if (on) $("close-bijoy").focus(); };
+  $("open-bijoy").onclick = () => showBijoy(true);
+  $("close-bijoy").onclick = () => showBijoy(false);
+  $("bijoy-back").onclick = e => { if (e.target.id === "bijoy-back") showBijoy(false); };
+  // ফোনেটিক গাইড: checked against riti's parser (okkhor), e.g. korrm → কর্ম, .` → .
+  const pairs = list => list.map(([r, b]) => `<span class="pair"><code>${esc(r)}</code>${b}</span>`).join("");
+  $("ph-vowels").innerHTML = pairs([["o", "অ"], ["a", "আ া"], ["i", "ই ি"], ["I", "ঈ ী"], ["u", "উ ু"], ["U", "ঊ ূ"],
+    ["rri", "ঋ ৃ"], ["e", "এ ে"], ["OI", "ঐ ৈ"], ["O", "ও ো"], ["OU", "ঔ ৌ"]]);
+  $("ph-consonants").innerHTML = pairs([["kh", "খ"], ["gh", "ঘ"], ["Ng", "ঙ"], ["c", "চ"], ["ch", "ছ"], ["jh", "ঝ"],
+    ["NG", "ঞ"], ["T", "ট"], ["Th", "ঠ"], ["D", "ড"], ["Dh", "ঢ"], ["N", "ণ"], ["th", "থ"], ["dh", "ধ"], ["f", "ফ"],
+    ["v", "ভ"], ["z", "য"], ["sh", "শ"], ["Sh", "ষ"], ["R", "ড়"], ["y", "য়"], ["t``", "ৎ"], ["ng", "ং"], ["^", "ঁ"]]);
+  const showPhonetic = on => { $("phonetic-back").hidden = !on; if (on) $("close-phonetic").focus(); };
+  $("open-phonetic").onclick = () => showPhonetic(true);
+  $("close-phonetic").onclick = () => showPhonetic(false);
+  $("phonetic-back").onclick = e => { if (e.target.id === "phonetic-back") showPhonetic(false); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { showBijoy(false); showPhonetic(false); } });
+
   if (location.hash === "#phonetic") document.querySelector('[data-layout="phonetic"]').click();
+  if (location.hash === "#bijoy-layout") showBijoy(true);
+  if (location.hash === "#phonetic-guide") { document.querySelector('[data-layout="phonetic"]').click(); showPhonetic(true); }
 </script>
 </body>
 </html>

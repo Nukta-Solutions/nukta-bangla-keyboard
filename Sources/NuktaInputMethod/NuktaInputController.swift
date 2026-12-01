@@ -299,6 +299,10 @@ enum KeyCodes {
         42: ("\\", "|"),
         27: ("-", "_"), 24: ("=", "+"), 33: ("[", "{"), 30: ("]", "}"), 41: (";", ":"),
         39: ("'", "\""), 43: (",", "<"), 47: (".", ">"), 44: ("/", "?"), 50: ("`", "~"),
+        // The numeric pad's digits type what the top row's do (Bangla digits), with or without ⇧.
+        // Its other keys (. + - * / = enter) stay the app's.
+        82: ("0", "0"), 83: ("1", "1"), 84: ("2", "2"), 85: ("3", "3"), 86: ("4", "4"),
+        87: ("5", "5"), 88: ("6", "6"), 89: ("7", "7"), 91: ("8", "8"), 92: ("9", "9"),
     ]
 
     static func character(for keyCode: UInt16, shift: Bool) -> Character? {

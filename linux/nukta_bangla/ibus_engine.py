@@ -38,6 +38,11 @@ US_LAYOUT = {
     43: ("\\", "|"),
 }
 
+# Numeric pad key values (KP_0…KP_9 with Num Lock on; the whole pad is KP_Space…KP_9).
+KEYPAD_0, KEYPAD_9 = 0xFFB0, 0xFFB9
+KEYPAD_FIRST, KEYPAD_LAST = 0xFF80, 0xFFBD
+
+
 def us_character(keyval, keycode, state):
     """The character this key event stands for on a US layout, or None.
 
@@ -46,6 +51,12 @@ def us_character(keyval, keycode, state):
     keyboards, xdotool, remote sessions). Only Shift picks the shifted key — Caps Lock is ignored,
     as on macOS.
     """
+    if KEYPAD_0 <= keyval <= KEYPAD_9:
+        # The numeric pad's digits type what the top row's do (Bangla digits), with or without Shift.
+        return chr(ord("0") + keyval - KEYPAD_0)
+    if KEYPAD_FIRST <= keyval <= KEYPAD_LAST:
+        # Its other keys (. + - * / and, with Num Lock off, Home, arrows…) are the application's.
+        return None
     shift = bool(state & IBus.ModifierType.SHIFT_MASK)
     pair = US_LAYOUT.get(keycode)
     if pair is not None:

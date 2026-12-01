@@ -5,7 +5,7 @@
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_F12, VK_LCONTROL, VK_LEFT,
-    VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU,
+    VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_NUMPAD0, VK_NUMPAD9, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU,
     VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 
@@ -91,6 +91,11 @@ impl KeyEvent {
     /// The character on a US layout. Only Shift picks the shifted key; Caps Lock is ignored, as on
     /// macOS and Linux.
     pub fn character(&self) -> Option<char> {
+        if (VK_NUMPAD0.0..=VK_NUMPAD9.0).contains(&self.vk) {
+            // The numeric pad's digits (Num Lock on) type what the top row's do: Bangla digits.
+            // Its other keys (. + - * / Enter) stay the app's.
+            return char::from_digit(u32::from(self.vk - VK_NUMPAD0.0), 10);
+        }
         let pair = if self.scan != 0 {
             if self.extended {
                 return None; // the numeric keypad's Enter and /, arrows…: not typing keys here
@@ -138,4 +143,29 @@ impl KeyEvent {
 fn is_down(vk: VIRTUAL_KEY) -> bool {
     let state = unsafe { GetKeyState(vk.0 as i32) };
     state < 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(vk: u16, scan: u32, extended: bool) -> KeyEvent {
+        KeyEvent { vk, scan, extended, shift: false, ctrl: false, alt: false }
+    }
+
+    #[test]
+    fn numeric_pad_digits_are_the_top_row_digits() {
+        // VK_NUMPAD1 with its scan code (Num Lock on), and VK_NUMPAD0 with none (on-screen keyboard).
+        assert_eq!(key(0x61, 0x4F, false).character(), Some('1'));
+        assert_eq!(key(0x60, 0, false).character(), Some('0'));
+        assert_eq!(key(0x69, 0x49, false).character(), Some('9'));
+    }
+
+    #[test]
+    fn numeric_pad_other_keys_are_the_apps() {
+        assert_eq!(key(0x6E, 0x53, false).character(), None); // decimal point
+        assert_eq!(key(0x6B, 0x4E, false).character(), None); // +
+        assert_eq!(key(0x6F, 0x35, true).character(), None); // /
+        assert_eq!(key(0x23, 0x4F, false).character(), None); // End: Num Lock off
+    }
 }

@@ -124,6 +124,19 @@ class IBusLayerTests(unittest.TestCase):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("+"), 78, 0))
 
+    def test_numeric_pad_digits_are_bangla(self):
+        e = self.engine
+        for keyval, keycode in ((0xFFB2, 80), (0xFFB0, 82), (0xFFB2, 80), (0xFFB6, 77)):  # KP_2 KP_0 KP_2 KP_6
+            self.assertTrue(e.do_process_key_event(keyval, keycode, 0))
+        e.do_focus_out()
+        self.assertEqual(e.committed, "২০২৬")
+
+    def test_numeric_pad_other_keys_are_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(0xFFAE, 83, 0))   # KP_Decimal
+        self.assertFalse(e.do_process_key_event(0xFFAB, 78, 0))   # KP_Add
+        self.assertEqual(e.committed, "")
+
     def test_a_modifier_on_its_own_leaves_the_syllable_alone(self):
         e = self.type_keys("dj")                   # কি, still being built
         self.assertFalse(e.do_process_key_event(SHIFT_KEYVAL, SHIFT_KEYCODE, 0))

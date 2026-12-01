@@ -19,7 +19,7 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
     private var summary = Learning.Summary()
     /// What the last button did, or what it asks.
     private var message: String?
-    /// সব ভুলে যাও was pressed once: pressing it again forgets.
+    /// সব মুছুন was pressed once: pressing it again forgets.
     private var confirmForget = false
     /// After an import: shortcuts whose code is here and in the file with different texts.
     private var conflicts: [(code: String, here: String, file: String)] = []
@@ -91,10 +91,10 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
     private func render() {
         guard let window else { return }
         let title = Theme.label("কিবোর্ড যা শিখেছে", Fonts.ui(19, weight: .bold), Theme.ink)
-        let lead = Theme.wrapping("সব কিছু এই কম্পিউটারেই থাকে, বাইরে কিছু যায় না। এক্সপোর্টের ফাইল দিয়ে অন্য কম্পিউটারে বা মোবাইলে সব নিয়ে যাওয়া যায়।",
+        let lead = Theme.wrapping("সব এই কম্পিউটারেই থাকে। এক্সপোর্ট করে অন্য কম্পিউটারে নিতে পারেন।",
                                   Fonts.ui(12.5), Theme.dim, width: Self.inner)
         var views: [NSView] = [title, lead, chips(), Theme.caption("নতুন শব্দ"), list()]
-        views.append(Theme.wrapping("লেখার সময় সাজেশন তালিকায় শব্দটা বাছাই করে ⇧⌦ (ল্যাপটপে fn ⇧ ⌫) চাপলেও কিবোর্ড সেটা ভুলে যায়।",
+        views.append(Theme.wrapping("লেখার সময় লিস্টে শব্দ বেছে ⇧⌦ (ল্যাপটপে fn ⇧ ⌫) চাপলেও মুছে যায়।",
                                     Fonts.ui(12.5), Theme.dim, width: Self.inner))
         if let message {
             views.append(Theme.wrapping(message, Fonts.ui(12.5), Self.warn, width: Self.inner))
@@ -107,7 +107,7 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
             }
         }
         views.append(actions())
-        views.append(Theme.wrapping("শর্টকাট এখানে মোছে না, সেগুলো \"নিজের শর্টকাট\" থেকে মুছতে হয়।", Fonts.ui(12), Theme.faint,
+        views.append(Theme.wrapping("শর্টকাট এখানে মোছে না।", Fonts.ui(12), Theme.faint,
                                     width: Self.inner, alignment: .center))
 
         let stack = Theme.vstack(views, spacing: 12)
@@ -128,7 +128,7 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
     private func chips() -> NSView {
         let counts: [(Int, String)] = [
             (summary.learned, "নতুন শব্দ"), (summary.learning, "শিখছে"),
-            (summary.picks, "বাছাই মনে রাখা"), (summary.shortcuts, "শর্টকাট"),
+            (summary.picks, "মনে রাখা বাছাই"), (summary.shortcuts, "শর্টকাট"),
         ]
         var rows: [[NSView]] = [[]]
         var used: CGFloat = 0
@@ -169,7 +169,7 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
     /// Every new word in a card, or a line saying there are none. Over six, the list scrolls.
     private func list() -> NSView {
         guard !words.isEmpty else {
-            let empty = Theme.wrapping("এখনো কোনো নতুন শব্দ শেখেনি।\nঅভিধানে নেই এমন একটা শব্দ (যেমন একটা নাম) দুবার লিখে দেখুন।",
+            let empty = Theme.wrapping("এখনো কিছু শেখেনি।\nনতুন একটা শব্দ, যেমন একটা নাম, দুবার লিখে দেখুন।",
                                        Fonts.ui(13), Theme.dim, width: Self.inner - 28, alignment: .center)
             return Card(empty, width: Self.inner, padding: NSEdgeInsets(top: 18, left: 14, bottom: 18, right: 14))
         }
@@ -191,11 +191,11 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
         return Card(scroll, width: Self.inner, padding: NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 1))
     }
 
-    /// এক্সপোর্ট…, ইমপোর্ট… on the left; সব ভুলে যাও on the right.
+    /// এক্সপোর্ট…, ইমপোর্ট… on the left; সব মুছুন on the right.
     private func actions() -> NSView {
         let export = DialogButton(title: "এক্সপোর্ট…", brand: false, target: self, action: #selector(exportFile(_:)))
         let `import` = DialogButton(title: "ইমপোর্ট…", brand: false, target: self, action: #selector(importFile(_:)))
-        let forget = DialogButton(title: confirmForget ? "নিশ্চিত? আবার চাপুন" : "সব ভুলে যাও", brand: false,
+        let forget = DialogButton(title: confirmForget ? "নিশ্চিত? আবার চাপুন" : "সব মুছুন", brand: false,
                                   target: self, action: #selector(forgetAll(_:)))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -216,12 +216,12 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
     /// The ✕ on a row.
     private func forget(_ word: String) {
         Learning(directory: directory).forget(word)
-        message = "«\(word)» ভুলে গেছে, আর সাজেশনে আসবে না।"
+        message = "«\(word)» মুছে গেছে, আর লিস্টে আসবে না।"
         confirmForget = false
         changed()
     }
 
-    /// সব ভুলে যাও: asks once, then forgets everything but the shortcuts.
+    /// সব মুছুন: asks once, then forgets everything but the shortcuts.
     @objc private func forgetAll(_ sender: Any?) {
         conflicts = []
         if !confirmForget {
@@ -230,7 +230,7 @@ final class LearnedWindow: NSObject, NSWindowDelegate {
             return render()
         }
         confirmForget = false
-        message = Learning.clear(directory: directory) ? "সব ভুলে গেছে। শর্টকাটগুলো আছে।" : "সব মোছা গেল না। আবার চেষ্টা করুন।"
+        message = Learning.clear(directory: directory) ? "সব মুছে গেছে। শর্টকাট আছে।" : "সব মোছা গেল না। আবার চেষ্টা করুন।"
         changed()
     }
 

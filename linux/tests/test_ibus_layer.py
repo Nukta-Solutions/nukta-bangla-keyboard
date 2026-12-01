@@ -109,6 +109,31 @@ class IBusLayerTests(unittest.TestCase):
             ibus_engine.open_uri = real
         self.assertEqual(opened, [updates.feedback_url()])
 
+    def test_the_menu_switches_usage_data_and_opens_the_privacy_policy(self):
+        import tempfile
+        from nukta_bangla import ibus_engine, updates
+        from nukta_bangla.settings import Settings
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        opened = []
+        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                os.environ["XDG_CONFIG_HOME"] = directory
+                states = {p.key: p.state for p in self.engine.layout_properties().properties}
+                self.assertEqual(states["stats"], IBus.PropState.CHECKED)      # on by default
+                self.engine.do_property_activate("stats", IBus.PropState.UNCHECKED)
+                self.assertFalse(Settings().send_usage_stats)
+                states = {p.key: p.state for p in self.engine.layout_properties().properties}
+                self.assertEqual(states["stats"], IBus.PropState.UNCHECKED)
+                self.engine.do_property_activate("privacy", IBus.PropState.UNCHECKED)
+        finally:
+            ibus_engine.open_uri = real
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
+        self.assertEqual(opened, [updates.privacy_url()])
+
     def test_key_release_is_ignored(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("j"), KEYCODE["j"],

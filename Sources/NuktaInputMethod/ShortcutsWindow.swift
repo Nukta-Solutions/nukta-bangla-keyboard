@@ -1,7 +1,7 @@
 import Cocoa
 import NuktaPhonetic
 
-/// নিজের শর্টকাট: where the user's shortcuts are added, changed and removed, opened by সাজান… in
+/// আপনার শর্টকাট করা শব্দ: where the user's shortcuts are added, changed and removed, opened by যোগ করুন… in
 /// the settings. The design is the dialog in windows/design/settings-preview.html, as on Windows.
 ///
 /// The rules and the file live in riti-bridge (`Shortcuts`); this is only the window. The code box
@@ -57,7 +57,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private lazy var warningLabel = Theme.wrapping("", Fonts.ui(12.5), .hex(0xF0A24E), width: Self.inner)
     /// A code over 12 letters: the box's border and a line along its bottom go red, with this under it.
     private static let errorRed = NSColor.hex(0xE5484D)
-    private lazy var errorLabel = Theme.wrapping("কোড ১২টা অক্ষরের বেশি হতে পারবে না।", Fonts.ui(12.5), .hex(0xFF6B6B),
+    private lazy var errorLabel = Theme.wrapping("কোড ১২ অক্ষরের মধ্যে রাখুন।", Fonts.ui(12.5), .hex(0xFF6B6B),
                                                  width: Self.inner)
     private var codeBox: NSView?
     private let errorLine = Fill(NSColor.hex(0xE5484D))
@@ -70,14 +70,14 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func build() {
         let window = DarkWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 10),
                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "নুকতা বাংলা — নিজের শর্টকাট"
+        window.title = "নুকতা বাংলা — আপনার শর্টকাট করা শব্দ"
         Theme.style(window)
         window.delegate = self
         self.window = window
         setUpFields()
 
-        let title = Theme.label("নিজের শর্টকাট", Fonts.ui(19, weight: .bold), Theme.ink)
-        let lead = Theme.wrapping("কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। কোডের শুধু শুরুটা মিললে কিছু আসে না।",
+        let title = Theme.label("আপনার শর্টকাট করা শব্দ", Fonts.ui(19, weight: .bold), Theme.ink)
+        let lead = Theme.wrapping("কোডটা পুরো লিখলে লেখাটা লিস্টে সবার আগে আসে।",
                                   Fonts.ui(12.5), Theme.dim, width: Self.inner)
         let textBox = Self.box(textField)
         textBoxWidth = textBox.widthAnchor.constraint(equalToConstant: 200)
@@ -101,7 +101,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         row.spacing = 8
         row.alignment = .centerY
         listHolder.translatesAutoresizingMaskIntoConstraints = false
-        let foot = Theme.wrapping("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Fonts.ui(12), Theme.faint, width: Self.inner,
+        let foot = Theme.wrapping("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", Fonts.ui(12), Theme.faint, width: Self.inner,
                                   alignment: .center)
 
         let stack = Theme.vstack([title, lead, row, errorLabel, preview, warningLabel, listHolder, foot], spacing: 14)
@@ -212,7 +212,7 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func list(width: CGFloat) -> NSView {
         let entries = store.all
         guard !entries.isEmpty else {
-            let empty = Theme.wrapping("এখনো কোনো শর্টকাট নেই।\nযেমন: asw → আসসালামু আলাইকুম", Fonts.ui(13), Theme.dim,
+            let empty = Theme.wrapping("এখনো একটাও নেই।\nযেমন: asw → আসসালামু আলাইকুম", Fonts.ui(13), Theme.dim,
                                        width: width - 28, alignment: .center)
             return Card(empty, width: width, padding: NSEdgeInsets(top: 18, left: 14, bottom: 18, right: 14))
         }
@@ -270,13 +270,13 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             return
         }
         guard code.count >= 2, code.allSatisfy({ $0.isASCII && $0.isLetter }) else {
-            return warn("কোড অন্তত ২টা ইংরেজি অক্ষর।")
+            return warn("কোডে অন্তত ২টা ইংরেজি অক্ষর দিন।")
         }
         guard !typed.isEmpty else { return warn("পুরো লেখাটা দিন।") }
         let text = typed.contains(where: { $0.isASCII && $0.isLetter }) ? Shortcuts.transliterated(typed) : typed
         let exists = store.all.contains { $0.code == code }
         if !exists, pending != code, let word = Shortcuts.dictionaryWord(for: code) {
-            return warn("\(code) দিয়ে অভিধানের শব্দ «\(word)»-ও লেখা হয়। শর্টকাট করলে \(word) লিখতে গেলে আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।",
+            return warn("\(code) লিখলে «\(word)» আসে। শর্টকাট করলে \(word)-এর আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।",
                         pending: code)
         }
         switch store.set(code: code, text: text) {

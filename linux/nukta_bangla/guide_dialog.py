@@ -130,11 +130,11 @@ def _window(kind, Gtk, Gdk):
     head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
     if bijoy:
         head.pack_start(label("বিজয় লেআউট", "title"), False, False, 0)
-        lead = label("কোন বোতামে কোন অক্ষর। Shift চেপে ধরলে বোতামের ওপরের কোণের অক্ষরটা আসে।", "dim")
+        lead = label("Shift চেপে ধরে বোতাম চাপলে কোণের কমলা অক্ষরটা আসে।", "dim")
     else:
         head.pack_start(label("ফোনেটিক গাইড", "title"), False, False, 0)
-        lead = label("উচ্চারণ যেমন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি, bangla → বাংলা। "
-                     "বানান মনে না পড়লে তালিকা থেকে ঠিক শব্দটা বেছে নিন।", "dim")
+        lead = label("যেমন বলেন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি। "
+                     "ঠিক শব্দটা লিস্ট থেকে বাছুন।", "dim")
         lead.set_line_wrap(True)
         lead.set_max_width_chars(70)
     head.pack_start(lead, False, False, 0)
@@ -177,7 +177,7 @@ def _window(kind, Gtk, Gdk):
         rules = BIJOY_RULES
     else:
         for heading, items in (("স্বরবর্ণ আর কার", VOWELS),
-                               ("যেসব বর্ণ একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", CONSONANTS)):
+                               ("যেগুলো একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", CONSONANTS)):
             box.pack_start(label(heading, "section"), False, False, 0)
             grid = Gtk.Grid(row_spacing=5, column_spacing=5, column_homogeneous=True)
             for index, (roman, bangla) in enumerate(items):

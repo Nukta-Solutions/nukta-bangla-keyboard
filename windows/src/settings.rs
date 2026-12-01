@@ -171,6 +171,12 @@ impl Settings {
         self.flag("autoUpdateCheck", true)
     }
 
+    /// ব্যবহারের ডাটা পাঠান: the anonymous usage statistics and crash reports
+    /// (docs/usage-stats-plan.md). On unless turned off (Asif, 2026-12-01). Nothing reads it yet.
+    pub fn send_usage_stats(&self) -> bool {
+        self.flag("sendUsageStats", true)
+    }
+
     pub fn phonetic_options(&self) -> PhoneticOptions {
         PhoneticOptions {
             mode: self.typing_mode(),
@@ -243,6 +249,10 @@ impl Settings {
 
     pub fn set_auto_update_check(&mut self, on: bool) {
         self.set("autoUpdateCheck", on.into());
+    }
+
+    pub fn set_send_usage_stats(&mut self, on: bool) {
+        self.set("sendUsageStats", on.into());
     }
 
     pub fn set_popup_position(&mut self, position: PopupPosition) {

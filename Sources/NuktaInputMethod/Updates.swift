@@ -10,7 +10,7 @@ import Foundation
 /// - Switching to the keyboard asks GitHub at most once a day, while `Settings.autoUpdateCheck` is
 ///   on. The dialog then waits a day before asking again ("পরে"), and a skipped version is never
 ///   offered again ("বাদ দিন").
-/// - Settings' "এখনই খুঁজুন" asks straight away and always answers.
+/// - Settings' "এখনই দেখুন" asks straight away and always answers.
 final class Updates {
     static let shared = Updates()
 
@@ -67,7 +67,7 @@ final class Updates {
         }
     }
 
-    /// "এখনই খুঁজুন": asks GitHub now, whatever the daily check last did.
+    /// "এখনই দেখুন": asks GitHub now, whatever the daily check last did.
     func checkNow(_ done: @escaping (CheckResult) -> Void) {
         fetch { [weak self] release in
             guard let self, let release else { return done(.failed) }

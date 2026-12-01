@@ -1,6 +1,6 @@
 //! বিজয় লেআউট and ফোনেটিক গাইড: two read-only windows that show how to type
 //! (`NuktaBanglaSettings.exe --bijoy-layout`, `--phonetic-guide`), opened by the button under the
-//! layout picker in the settings: বিজয় লেআউট দেখুন with বিজয় picked, ফোনেটিক গাইড দেখুন with
+//! layout switch in the settings: কোন বোতামে কী with বিজয় picked, কীভাবে লিখবেন with
 //! ফোনেটিক. Their design is the two modals in `windows/design/settings-preview.html`.
 //!
 //! The keyboard is `nukta_bangla::bijoy::keymap` drawn out; the phonetic examples were checked
@@ -97,7 +97,7 @@ fn rules(ctx: &Ctx, rules: &[(&str, &str)], y: f32, width: f32) -> f32 {
 
 pub(super) fn draw_bijoy(ctx: &mut Ctx) -> f32 {
     let width = BIJOY_WIDTH;
-    let mut y = head(ctx, "বিজয় লেআউট", "কোন বোতামে কোন অক্ষর। Shift চেপে ধরলে বোতামের ওপরের কোণের অক্ষরটা আসে।", width);
+    let mut y = head(ctx, "বিজয় লেআউট", "Shift চেপে ধরে বোতাম চাপলে কোণের কমলা অক্ষরটা আসে।", width);
 
     // The keyboard, on a card.
     let inner = width - 2.0 * PAD;
@@ -146,10 +146,10 @@ pub(super) fn draw_bijoy(ctx: &mut Ctx) -> f32 {
 
 pub(super) fn draw_phonetic(ctx: &mut Ctx) -> f32 {
     let width = PHONETIC_WIDTH;
-    let lead = "উচ্চারণ যেমন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি, bangla → বাংলা। বানান মনে না পড়লে তালিকা থেকে ঠিক শব্দটা বেছে নিন।";
+    let lead = "যেমন বলেন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি। ঠিক শব্দটা লিস্ট থেকে বাছুন।";
     let mut y = head(ctx, "ফোনেটিক গাইড", lead, width);
     y = pairs(ctx, "স্বরবর্ণ আর কার", &VOWELS, y, width);
-    y = pairs(ctx, "যেসব বর্ণ একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", &CONSONANTS, y + 6.0, width);
+    y = pairs(ctx, "যেগুলো একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", &CONSONANTS, y + 6.0, width);
     rules(ctx, &PHONETIC_RULES, y + 12.0, width) + 18.0
 }
 

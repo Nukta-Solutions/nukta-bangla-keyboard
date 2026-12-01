@@ -151,8 +151,9 @@ changes, so an edit takes effect on the next focus change (click into another wi
 | `colonIsBisarga` | `false` (default), `true` | `:` types a colon, or ঃ as in Avro. With a colon, ঃ words still come from the list (`dukho` → দুঃখ) |
 | `popupDirection` | `vertical` (default), `horizontal` | The suggestion list as a column or a row; a row also lets ← → move the selection |
 | `autoUpdateCheck` | `true` (default), `false` | Look for a new version once a day (below). Also switched from the layout menu |
+| `sendUsageStats` | `true` (default), `false` | ব্যবহারের ডাটা পাঠান: anonymous usage counts and crash reports ([docs/usage-stats-plan.md](../docs/usage-stats-plan.md)). Also switched from the layout menu |
 
-The file is yours to write — the engine only writes `autoUpdateCheck` there, from the layout menu. A missing file, a missing key or an
+The file is yours to write — the engine only writes `autoUpdateCheck` and `sendUsageStats` there, from the layout menu. A missing file, a missing key or an
 unrecognised value means that setting's default, and the rest of the file still applies; a file that
 is not valid JSON means all the defaults. The names and values are the ones macOS stores in
 UserDefaults, so one description covers both platforms.

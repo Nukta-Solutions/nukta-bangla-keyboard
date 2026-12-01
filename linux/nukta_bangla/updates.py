@@ -8,7 +8,7 @@
 - Switching to a নুকতা বাংলা layout asks GitHub at most once a day, while ``autoUpdateCheck`` is on.
   The dialog then waits a day before asking again ("পরে"), and a skipped version is never offered
   again ("বাদ দিন").
-- "এখনই আপডেট খুঁজুন" in the layout menu asks straight away and always answers.
+- "এখনই আপডেট দেখুন" in the layout menu asks straight away and always answers.
 
 What was found and what the user chose live beside the settings, in their own file::
 
@@ -59,6 +59,11 @@ def feedback_url():
     """The website's feedback form, told this keyboard's version and system. Nothing else goes in
     the link: the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ)."""
     return f"{WEBSITE}/feedback?v={current()}&os=linux"
+
+
+def privacy_url():
+    """The website's privacy policy: what ব্যবহারের ডাটা পাঠান sends."""
+    return f"{WEBSITE}/privacy"
 
 
 def version_parts(version):
@@ -278,7 +283,7 @@ def check_if_due():
 
 
 def check_now():
-    """"এখনই আপডেট খুঁজুন": asks GitHub now and always answers — with the update dialog, even for a
+    """"এখনই আপডেট দেখুন": asks GitHub now and always answers — with the update dialog, even for a
     version skipped before (the user asked), or a short message."""
     def work():
         release = fetch_latest()

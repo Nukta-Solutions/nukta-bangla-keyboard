@@ -7,7 +7,7 @@
 //!   bullet lines (`- …` or `* …`, at most five) are what the dialog shows under "নতুন যা আছে".
 //! - The top bar asks at most once a day, while `autoUpdateCheck` is on. The dialog then waits a
 //!   day before asking again ("পরে"), and a skipped version is never offered again ("বাদ দিন").
-//! - The settings window's "এখনই খুঁজুন" asks straight away and always answers.
+//! - The settings window's "এখনই দেখুন" asks straight away and always answers.
 //! - ডাউনলোড fetches the release's `NuktaBangla-Setup.exe` inside the dialog and runs it
 //!   (`/SILENT`: no wizard pages; the installer starts the new top bar when it is done).
 //!
@@ -173,7 +173,7 @@ pub struct State {
     /// When GitHub last answered.
     pub last_check: u64,
     pub latest: Option<Release>,
-    /// "এই সংস্করণ বাদ দিন".
+    /// "এই ভার্সন বাদ দিন".
     pub skipped: Option<String>,
     /// The dialog is not shown again before this ("পরে", or it was shown a moment ago).
     pub remind_after: u64,

@@ -1,6 +1,6 @@
-"""নিজের শর্টকাট: the dialog where the user's shortcuts are added, changed and removed, as a small
+"""আপনার শর্টকাট করা শব্দ: the dialog where the user's shortcuts are added, changed and removed, as a small
 GTK 3 window (the design is the dialog in ``windows/design/settings-preview.html``). The layout
-menu's "নিজের শর্টকাট…" runs it as a process of its own (``shortcuts.open_dialog``), so IBus never waits on a window::
+menu's "আপনার শর্টকাট করা শব্দ…" runs it as a process of its own (``shortcuts.open_dialog``), so IBus never waits on a window::
 
     python3 -m nukta_bangla.shortcuts_dialog
 
@@ -54,9 +54,8 @@ CSS = b"""
 .nukta button.remove:hover { background-color: #2B2220; }
 """
 
-LEAD = ("কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। "
-        "কোডের শুধু শুরুটা মিললে কিছু আসে না।")
-TOO_LONG = "কোড ১২টা অক্ষরের বেশি হতে পারবে না।"
+LEAD = "কোডটা পুরো লিখলে লেখাটা লিস্টে সবার আগে আসে।"
+TOO_LONG = "কোড ১২ অক্ষরের মধ্যে রাখুন।"
 #: The code box takes more than a code may have, so a long one shows the red error instead of the
 #: keys just stopping.
 CODE_BOX_LIMIT = 40
@@ -74,7 +73,7 @@ def _label(text, *classes, wrap=False):
 
 class ShortcutsDialog(Gtk.Window if Gtk else object):
     def __init__(self):
-        super().__init__(title="নুকতা বাংলা — নিজের শর্টকাট")
+        super().__init__(title="নুকতা বাংলা — আপনার শর্টকাট করা শব্দ")
         self.shortcuts = store.Shortcuts(data_directory())
         #: The code whose text is being changed (picked in the list, or typed).
         self.editing = None
@@ -92,7 +91,7 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         box.set_border_width(24)
         self.add(box)
         heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        heading.pack_start(_label("নিজের শর্টকাট", "title"), False, False, 0)
+        heading.pack_start(_label("আপনার শর্টকাট করা শব্দ", "title"), False, False, 0)
         heading.pack_start(_label(LEAD, "dim", wrap=True), False, False, 0)
         box.pack_start(heading, False, False, 0)
 
@@ -134,7 +133,7 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         scroller.add(self.list)
         box.pack_start(scroller, False, False, 0)
 
-        foot = _label("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", "faint")
+        foot = _label("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", "faint")
         foot.set_xalign(0.5)
         box.pack_start(foot, False, False, 0)
         self._fill()
@@ -147,7 +146,7 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
             self.list.remove(child)
         entries = self.shortcuts.all()
         if not entries:
-            empty = _label("এখনো কোনো শর্টকাট নেই।\nযেমন: asw → আসসালামু আলাইকুম", "dim")
+            empty = _label("এখনো একটাও নেই।\nযেমন: asw → আসসালামু আলাইকুম", "dim")
             empty.set_xalign(0.5)
             empty.set_justify(Gtk.Justification.CENTER)
             empty.set_margin_top(16)
@@ -235,14 +234,14 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
             # The red error under the box already says so.
             return self.code.grab_focus()
         if len(code) < 2 or not (code.isascii() and code.isalpha()):
-            return self._warn("কোড অন্তত ২টা ইংরেজি অক্ষর।")
+            return self._warn("কোডে অন্তত ২টা ইংরেজি অক্ষর দিন।")
         if not text:
             return self._warn("পুরো লেখাটা দিন।")
         if code not in self.shortcuts.all() and self.pending != code:
             word = store.dictionary_word(code)
             if word:
-                return self._warn(f"{code} দিয়ে অভিধানের শব্দ «{word}»-ও লেখা হয়। শর্টকাট করলে {word} "
-                                  "লিখতে গেলে আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।", pending=code)
+                return self._warn(f"{code} লিখলে «{word}» আসে। শর্টকাট করলে {word}-এর আগে শর্টকাট আসবে। "
+                                  "তবুও রাখতে আবার চাপুন।", pending=code)
         result = self.shortcuts.set(code, text)
         if result == store.TEXT_TOO_LONG:
             return self._warn("লেখাটা ৩০০ অক্ষরের বেশি হতে পারবে না।")

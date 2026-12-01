@@ -39,10 +39,9 @@ EXTRA_CSS = b"""
 .nukta list row { padding-top: 4px; padding-bottom: 4px; }
 """
 
-LEAD = ("সব কিছু এই কম্পিউটারেই থাকে, বাইরে কিছু যায় না। এক্সপোর্টের ফাইল দিয়ে অন্য কম্পিউটারে বা "
-        "মোবাইলে সব নিয়ে যাওয়া যায়।")
-HINT = "লেখার সময় সাজেশন তালিকায় শব্দটা বাছাই করে Shift+Delete চাপলেও কিবোর্ড সেটা ভুলে যায়।"
-FORGET = "সব ভুলে যাও"
+LEAD = "সব এই কম্পিউটারেই থাকে। এক্সপোর্ট করে অন্য কম্পিউটারে নিতে পারেন।"
+HINT = "লেখার সময় লিস্টে শব্দ বেছে Shift+Delete চাপলেও মুছে যায়।"
+FORGET = "সব মুছুন"
 CONFIRM = "নিশ্চিত? আবার চাপুন"
 
 
@@ -111,7 +110,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
         actions.pack_end(self.forget, False, False, 0)
         box.pack_start(actions, False, False, 4)
 
-        foot = _label("শর্টকাট এখানে মোছে না, সেগুলো \"নিজের শর্টকাট\" থেকে মুছতে হয়।", "faint")
+        foot = _label("শর্টকাট এখানে মোছে না।", "faint")
         foot.set_xalign(0.5)
         box.pack_start(foot, False, False, 0)
 
@@ -137,7 +136,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
         for child in self.chips.get_children():
             self.chips.remove(child)
         # No word pairs: they aren't counted until features 1 and 4 (docs/smart-typing-plan.md).
-        for key, text in (("learned", "নতুন শব্দ"), ("learning", "শিখছে"), ("picks", "বাছাই মনে রাখা"),
+        for key, text in (("learned", "নতুন শব্দ"), ("learning", "শিখছে"), ("picks", "মনে রাখা বাছাই"),
                           ("shortcuts", "শর্টকাট")):
             chip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
             chip.get_style_context().add_class("chip")
@@ -150,7 +149,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
         for child in self.list.get_children():
             self.list.remove(child)
         if not self.words:
-            empty = _label("এখনো কোনো নতুন শব্দ শেখেনি।\nঅভিধানে নেই এমন একটা শব্দ (যেমন একটা নাম) দুবার লিখে দেখুন।", "dim")
+            empty = _label("এখনো কিছু শেখেনি।\nনতুন একটা শব্দ, যেমন একটা নাম, দুবার লিখে দেখুন।", "dim")
             empty.set_xalign(0.5)
             empty.set_justify(Gtk.Justification.CENTER)
             empty.set_margin_top(16)
@@ -173,7 +172,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
             count.set_size_request(74, -1)
             remove = Gtk.Button(label="✕")
             remove.get_style_context().add_class("remove")
-            remove.set_tooltip_text("ভুলে যাও")
+            remove.set_tooltip_text("মুছুন")
             remove.connect("clicked", self._forget_word, word["word"])
             line.pack_start(text, True, True, 0)
             line.pack_start(roman, False, False, 0)
@@ -203,7 +202,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
     def _forget_word(self, _button, word):
         learning.Learning(self.directory).forget(word)
         self.confirm_forget = False
-        self._say(f"«{word}» ভুলে গেছে, আর সাজেশনে আসবে না।")
+        self._say(f"«{word}» মুছে গেছে, আর লিস্টে আসবে না।")
         self._changed()
 
     def _forget_all(self, _button):
@@ -213,7 +212,7 @@ class LearnedDialog(Gtk.Window if Gtk else object):
             return self._fill()
         self.confirm_forget = False
         if learning.clear(self.directory):
-            self._say("সব ভুলে গেছে। শর্টকাটগুলো আছে।")
+            self._say("সব মুছে গেছে। শর্টকাট আছে।")
         else:
             self._say("সব মোছা গেল না। আবার চেষ্টা করুন।")
         self._changed()

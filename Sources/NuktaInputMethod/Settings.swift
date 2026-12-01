@@ -67,6 +67,14 @@ enum Settings {
         set { set("autoUpdateCheck", newValue) }
     }
 
+    /// ব্যবহারের ডাটা পাঠান: anonymous usage counts and crash reports (docs/usage-stats-plan.md).
+    /// On unless turned off. Nothing reads it yet: the statistics code will, and sends nothing
+    /// while it is off.
+    static var sendUsageStats: Bool {
+        get { bool("sendUsageStats") }
+        set { set("sendUsageStats", newValue) }
+    }
+
     static var phoneticOptions: PhoneticOptions {
         var options = PhoneticOptions()
         options.mode = typingMode

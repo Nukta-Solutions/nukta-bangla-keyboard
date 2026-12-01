@@ -36,7 +36,7 @@ pub(super) struct State {
     summary: Summary,
     /// What the last button did, or what it asks.
     message: Option<String>,
-    /// সব ভুলে যাও was pressed once: pressing it again forgets.
+    /// সব মুছুন was pressed once: pressing it again forgets.
     confirm_forget: bool,
     /// After an import: shortcuts whose code is here and in the file with different texts
     /// (code, here, in the file).
@@ -79,7 +79,7 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
     let mut y = 22.0;
     ctx.text("কিবোর্ড যা শিখেছে", Rect::new(PAD, y - 2.0, width, 30.0), Style::new(19.0).weight(700), INK);
     y += 32.0;
-    let lead = "সব কিছু এই কম্পিউটারেই থাকে, বাইরে কিছু যায় না। এক্সপোর্টের ফাইল দিয়ে অন্য কম্পিউটারে বা মোবাইলে সব নিয়ে যাওয়া যায়।";
+    let lead = "সব এই কম্পিউটারেই থাকে। এক্সপোর্ট করে অন্য কম্পিউটারে নিতে পারেন।";
     let style = Style::new(12.5).wrap();
     let height = ctx.height(lead, style, width);
     ctx.text(lead, Rect::new(PAD, y, width, height), style, DIM);
@@ -92,7 +92,7 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
         (s.learned, "নতুন শব্দ"),
         (s.learning, "শিখছে"),
         // No word pairs: they aren't counted until features 1 and 4 (docs/smart-typing-plan.md).
-        (s.picks, "বাছাই মনে রাখা"),
+        (s.picks, "মনে রাখা বাছাই"),
         (s.shortcuts, "শর্টকাট"),
     ] {
         let number = bangla(n);
@@ -116,7 +116,7 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
     ctx.text("নতুন শব্দ", Rect::new(PAD, y, width, 18.0), Style::new(12.0).weight(600), ORANGE);
     y += 18.0 + 8.0;
     if state.words.is_empty() {
-        let empty = "এখনো কোনো নতুন শব্দ শেখেনি।\nঅভিধানে নেই এমন একটা শব্দ (যেমন একটা নাম) দুবার লিখে দেখুন।";
+        let empty = "এখনো কিছু শেখেনি।\nনতুন একটা শব্দ, যেমন একটা নাম, দুবার লিখে দেখুন।";
         let style = Style::new(13.0).align(Align::Center).wrap();
         let text_height = ctx.height(empty, style, width - 28.0);
         let height = text_height + 36.0;
@@ -148,7 +148,7 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
         y += height;
     }
     y += 12.0;
-    let hint = "লেখার সময় সাজেশন তালিকায় শব্দটা বাছাই করে Shift+Delete চাপলেও কিবোর্ড সেটা ভুলে যায়।";
+    let hint = "লেখার সময় লিস্টে শব্দ বেছে Shift+Delete চাপলেও মুছে যায়।";
     let height = ctx.height(hint, style, width);
     ctx.text(hint, Rect::new(PAD, y, width, height), style, DIM);
     y += height;
@@ -172,18 +172,18 @@ pub(super) fn draw(ctx: &mut Ctx, state: &State) -> f32 {
     }
     y += 16.0;
 
-    // এক্সপোর্ট, ইমপোর্ট on the left; সব ভুলে যাও on the right.
+    // এক্সপোর্ট, ইমপোর্ট on the left; সব মুছুন on the right.
     let mut x = PAD;
     for (label, action) in [("এক্সপোর্ট…", Action::ExportLearned), ("ইমপোর্ট…", Action::ImportLearned)] {
         let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 28.0;
         ctx.button(Rect::new(x, y, button_width, 34.0), label, action, true);
         x += button_width + 8.0;
     }
-    let forget = if state.confirm_forget { "নিশ্চিত? আবার চাপুন" } else { "সব ভুলে যাও" };
+    let forget = if state.confirm_forget { "নিশ্চিত? আবার চাপুন" } else { "সব মুছুন" };
     let forget_width = ctx.gfx.text_width(forget, Style::new(13.0)) + 28.0;
     ctx.button(Rect::new(WIDTH - PAD - forget_width, y, forget_width, 34.0), forget, Action::ForgetAll, true);
     y += 34.0 + 14.0;
-    let foot = "শর্টকাট এখানে মোছে না, সেগুলো \"নিজের শর্টকাট\" থেকে মুছতে হয়।";
+    let foot = "শর্টকাট এখানে মোছে না।";
     ctx.text(foot, Rect::new(0.0, y, WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
     y + 18.0 + 18.0
 }
@@ -205,14 +205,14 @@ pub(super) fn forget_word(index: usize) {
     change(|state| {
         if let Some(word) = state.words.get(index) {
             Learning::new(&state.directory).forget(&word.word);
-            state.message = Some(format!("«{}» ভুলে গেছে, আর সাজেশনে আসবে না।", word.word));
+            state.message = Some(format!("«{}» মুছে গেছে, আর লিস্টে আসবে না।", word.word));
         }
         state.confirm_forget = false;
         state.reload();
     });
 }
 
-/// সব ভুলে যাও: asks once, then forgets everything but the shortcuts.
+/// সব মুছুন: asks once, then forgets everything but the shortcuts.
 pub(super) fn forget_all() {
     change(|state| {
         state.conflicts.clear();
@@ -223,7 +223,7 @@ pub(super) fn forget_all() {
         }
         state.confirm_forget = false;
         state.message = Some(if learning::clear(&state.directory) {
-            "সব ভুলে গেছে। শর্টকাটগুলো আছে।".to_owned()
+            "সব মুছে গেছে। শর্টকাট আছে।".to_owned()
         } else {
             "সব মোছা গেল না। আবার চেষ্টা করুন।".to_owned()
         });

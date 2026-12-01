@@ -1,7 +1,7 @@
 import Cocoa
 
 /// বিজয় লেআউট and ফোনেটিক গাইড: two read-only windows that show how to type, opened by the button
-/// under the layout picker in the settings (বিজয় লেআউট দেখুন with বিজয় picked, ফোনেটিক গাইড দেখুন
+/// under the layout switch in the settings' head (কোন বোতামে কী with বিজয় picked, কীভাবে লিখবেন
 /// with ফোনেটিক). The design is the two modals in windows/design/settings-preview.html.
 ///
 /// The same content as windows/src/bin/settings/guide.rs and linux/nukta_bangla/guide_dialog.py:
@@ -128,17 +128,17 @@ private final class GuideView: NSView {
         let width = frame.width > 0 ? frame.width : (kind == .bijoy ? 812 : 640)
         switch kind {
         case .bijoy:
-            var y = head("বিজয় লেআউট", "কোন বোতামে কোন অক্ষর। Shift চেপে ধরলে বোতামের ওপরের কোণের অক্ষরটা আসে।", width: width)
+            var y = head("বিজয় লেআউট", "Shift চেপে ধরে বোতাম চাপলে কোণের কমলা অক্ষরটা আসে।", width: width)
             y = keyboard(y: y, width: width) + 10
             text("বড় অক্ষর: শুধু বোতাম", NSRect(x: Self.pad, y: y, width: 160, height: 18), Fonts.ui(12), Theme.dim)
             text("কমলা: Shift + বোতাম", NSRect(x: Self.pad + 170, y: y, width: 200, height: 18), Fonts.ui(12), Theme.orange)
             y += 18 + 12
             return rules(Self.bijoyRules, y: y, width: width) + 18
         case .phonetic:
-            var y = head("ফোনেটিক গাইড", "উচ্চারণ যেমন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি, bangla → বাংলা। বানান মনে না পড়লে তালিকা থেকে ঠিক শব্দটা বেছে নিন।",
+            var y = head("ফোনেটিক গাইড", "যেমন বলেন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি। ঠিক শব্দটা লিস্ট থেকে বাছুন।",
                          width: width)
             y = pairs("স্বরবর্ণ আর কার", Self.vowels, y: y, width: width)
-            y = pairs("যেসব বর্ণ একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", Self.consonants, y: y + 6, width: width)
+            y = pairs("যেগুলো একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)", Self.consonants, y: y + 6, width: width)
             return rules(Self.phoneticRules, y: y + 12, width: width) + 18
         }
     }

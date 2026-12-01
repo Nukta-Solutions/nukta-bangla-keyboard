@@ -1,4 +1,4 @@
-//! নিজের শর্টকাট: the dialog where the user's shortcuts are added, changed and removed
+//! আপনার শর্টকাট করা শব্দ: the dialog where the user's shortcuts are added, changed and removed
 //! (`NuktaBanglaSettings.exe --shortcuts`, opened by সাজান… in the settings). Its design is the
 //! dialog in `windows/design/settings-preview.html`.
 //!
@@ -179,9 +179,9 @@ fn fitted(gfx: &Gfx, text: &str, style: Style, width: f32) -> String {
 pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     let width = WIDTH - 2.0 * PAD;
     let mut y = 22.0;
-    ctx.text("নিজের শর্টকাট", Rect::new(PAD, y - 2.0, width, 30.0), Style::new(19.0).weight(700), INK);
+    ctx.text("আপনার শর্টকাট করা শব্দ", Rect::new(PAD, y - 2.0, width, 30.0), Style::new(19.0).weight(700), INK);
     y += 32.0;
-    let lead = "কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। কোডের শুধু শুরুটা মিললে কিছু আসে না।";
+    let lead = "কোডটা পুরো লিখলে লেখাটা লিস্টে সবার আগে আসে।";
     let lead_style = Style::new(12.5).wrap();
     let height = ctx.height(lead, lead_style, width);
     ctx.text(lead, Rect::new(PAD, y, width, height), lead_style, DIM);
@@ -208,7 +208,7 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
 
     if d.too_long {
         y += 8.0;
-        ctx.text("কোড ১২টা অক্ষরের বেশি হতে পারবে না।", Rect::new(PAD, y, width, 20.0), Style::new(12.5), ERROR_TEXT);
+        ctx.text("কোড ১২ অক্ষরের মধ্যে রাখুন।", Rect::new(PAD, y, width, 20.0), Style::new(12.5), ERROR_TEXT);
         y += 20.0;
     }
     if let Some(warning) = &d.warning {
@@ -224,7 +224,7 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     if d.list.is_empty() {
         let height = 70.0;
         card(ctx, PAD, y, width, height);
-        let empty = "এখনো কোনো শর্টকাট নেই।\nযেমন: asw → আসসালামু আলাইকুম";
+        let empty = "এখনো একটাও নেই।\nযেমন: asw → আসসালামু আলাইকুম";
         let style = Style::new(13.0).align(Align::Center).wrap();
         let text_height = ctx.height(empty, style, width - 28.0);
         ctx.text(empty, Rect::new(PAD + 14.0, y + (height - text_height) / 2.0, width - 28.0, text_height), style, DIM);
@@ -363,7 +363,7 @@ pub(super) fn save() {
         refresh();
     };
     let Some(code) = normalize_code(&typed_code) else {
-        return warn("কোড অন্তত ২টা ইংরেজি অক্ষর।".to_owned(), None);
+        return warn("কোডে অন্তত ২টা ইংরেজি অক্ষর দিন।".to_owned(), None);
     };
     let text = match normalize_text(&typed_text) {
         Ok(text) => text,
@@ -381,7 +381,7 @@ pub(super) fn save() {
     if !exists && !warned {
         if let Some(word) = dictionary_word(&code) {
             return warn(
-                format!("{code} দিয়ে অভিধানের শব্দ «{word}»-ও লেখা হয়। শর্টকাট করলে {word} লিখতে গেলে আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।"),
+                format!("{code} লিখলে «{word}» আসে। শর্টকাট করলে {word}-এর আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।"),
                 Some(code),
             );
         }

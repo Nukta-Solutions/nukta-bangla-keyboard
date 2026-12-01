@@ -8,7 +8,7 @@ characters work the macOS ``ClientWriter`` has to do is needed here.
 Bijoy lives here; phonetic typing is ``ibus_phonetic.py``, registered as a second engine so a
 Linux user switches layouts with Super+Space like any other input source. Both engines also carry
 the layout menu below, the counterpart of the macOS **নু** menu, with the update switch and
-"এখনই আপডেট খুঁজুন" under it. Both engines also run the daily update check when they get the focus
+"এখনই আপডেট দেখুন" under it. Both engines also run the daily update check when they get the focus
 (``updates.py``).
 """
 
@@ -153,31 +153,40 @@ class LayoutMenu:
         update_items = IBus.PropList()
         update_items.append(IBus.Property.new(
             "update:auto", IBus.PropType.TOGGLE,
-            IBus.Text.new_from_string("দিনে একবার নিজে থেকে আপডেট খুঁজুন"), "", blank, True, True,
+            IBus.Text.new_from_string("অটোমেটিক আপডেট"), "", blank, True, True,
             IBus.PropState.CHECKED if Settings().auto_update_check else IBus.PropState.UNCHECKED,
             None))
         update_items.append(IBus.Property.new(
-            "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট খুঁজুন"),
+            "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট দেখুন"),
             "", blank, True, True, IBus.PropState.UNCHECKED, None))
         # How to type in this layout: a window of its own (guide_dialog.py).
         bijoy = self.engine_name == "nukta-bangla"
         properties.append(IBus.Property.new(
             "guide", IBus.PropType.NORMAL,
-            IBus.Text.new_from_string("বিজয় লেআউট দেখুন…" if bijoy else "ফোনেটিক গাইড দেখুন…"), "",
+            IBus.Text.new_from_string("কোন বোতামে কী…" if bijoy else "কীভাবে লিখবেন…"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: কোন বোতামে কোন অক্ষর" if bijoy
                                       else "নুকতা বাংলা: ইংরেজি অক্ষরে কীভাবে বাংলা লিখবেন"),
             True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new(
-            "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("নিজের শর্টকাট…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: নিজের শর্টকাট (asw → আসসালামু আলাইকুম)"),
+            "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("আপনার শর্টকাট করা শব্দ…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: ছোট করে লিখলে পুরোটা আসে (asw → আসসালামু আলাইকুম)"),
             True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new(
             "learned", IBus.PropType.NORMAL, IBus.Text.new_from_string("কিবোর্ড যা শিখেছে…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: শেখা নতুন শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
+            IBus.Text.new_from_string("নুকতা বাংলা: শেখা শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
             True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new(
             "feedback", IBus.PropType.NORMAL, IBus.Text.new_from_string("সমস্যা বা মতামত জানান…"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: ব্রাউজারে মতামতের ফর্ম খুলবে"),
+            True, True, IBus.PropState.UNCHECKED, None))
+        # ব্যবহারের ডাটা পাঠান: the settings key the statistics code obeys (docs/usage-stats-plan.md).
+        properties.append(IBus.Property.new(
+            "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("ব্যবহারের ডাটা পাঠান"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে"), True, True,
+            IBus.PropState.CHECKED if Settings().send_usage_stats else IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "privacy", IBus.PropType.NORMAL, IBus.Text.new_from_string("প্রাইভেসি পলিসি…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কী পাঠানো হয়, ব্রাউজারে দেখুন"),
             True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new("update", IBus.PropType.MENU,
                                             IBus.Text.new_from_string("আপডেট"), "",
@@ -186,10 +195,15 @@ class LayoutMenu:
         return properties
 
     def menu_activate(self, name, state):
-        """A menu item was chosen: a layout, or one of the update items."""
+        """A menu item was chosen: a layout, a window, a link, or one of the switches."""
         if name == "update:auto":
             Settings().set_auto_update_check(state == IBus.PropState.CHECKED)
             self.register_properties(self.layout_properties())
+        elif name == "stats":
+            Settings().set_send_usage_stats(state == IBus.PropState.CHECKED)
+            self.register_properties(self.layout_properties())
+        elif name == "privacy":
+            open_uri(updates.privacy_url())
         elif name == "update:check":
             updates.check_now()
         elif name == "guide":

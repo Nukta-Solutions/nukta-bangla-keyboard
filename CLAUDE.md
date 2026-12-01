@@ -9,6 +9,9 @@
 - Asif also gave Harun one coding task (2026-11-23, feedback added 2026-11-30): usage statistics,
   crash reports and the "সমস্যা জানান" feedback button with its website page, all in
   `docs/usage-stats-plan.md`. That doc is his task list: each `- [ ]` is still to do.
+- Asif also gave Harun testing for 1.0.6 (2026-12-01): the whole Linux part of the 1.0.6 test list
+  (https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC, items 33–41, 44, 47) and the extra-g fix on
+  every platform (items 45–47). Items marked "টেস্ট করবেন: হারুন" on that page are his.
 
 ## When Harun asks what he has to do
 Harun commits as "Harun R Rashid" or "abdullahalharun" (check `git config user.name`), or he says
@@ -20,6 +23,12 @@ who he is. When he asks what he has to do, or what Asif asked of him, remind him
    that code.
 3. Anything the plan marks "আসিফ ঠিক করবে", or anything else still open there, needs Asif's answer
    before he builds it: tell him to ask Asif, never to pick it himself.
+4. Testing for 1.0.6: the whole Linux part of the 1.0.6 test list (items 33–41, 44, 47), plus the
+   extra-g fix (45 Windows, 46 macOS, 47 Linux: Bijoy `g f m v` must give আমার and `w s j g k`
+   যুক্ত, with no stray "g"). The list is https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC (Asif
+   must share it with him; each item says what to type and what should happen). Linux: install
+   with `linux/install.sh`. He reports each item as passed or with the problem (what he typed, what
+   came, in which app) to Asif, who marks it.
 When he finishes an item, tick it (`- [x]`) in the plan in the same commit.
 
 ## Release rules

@@ -76,16 +76,21 @@ struct Syllable: Equatable {
         lastIsHasanta && hasPreKar
     }
 
-    /// `visibleRendered` holds a ি ে ৈ on a no-break space, from the space to the end: typed
-    /// ahead of its consonant, pressed once after one, or ahead of a ্. The next key decides
-    /// where it goes.
+    /// `visibleRendered` holds a ি ে ৈ (or a lone ্) on a no-break space, from the space to the
+    /// end: typed ahead of its consonant, pressed once after one, or ahead of a ্. The next key
+    /// decides where it goes. The macOS writer keeps it marked, out of the document.
     var showsKarApart: Bool {
-        isKarAhead || isKarAheadOfLink || tokens.last.map(Self.isWaitingKar) == true
+        isKarAhead || isKarAheadOfLink || isLoneHasanta || tokens.last.map(Self.isWaitingKar) == true
+    }
+
+    /// A ্ with no letter of its own (g first, on the way to g f → আ).
+    var isLoneHasanta: Bool {
+        !hasCluster && tokens.first == .hasanta
     }
 
     /// What is on screen while the syllable is being typed: everything, a trailing ্ included
-    /// (m g → ম্, so it is clear the next consonant joins it). Without a consonant only অ and a
-    /// ি ে ৈ typed ahead show; a lone ্ waits for the next key (it may turn into a full vowel).
+    /// (m g → ম্, so it is clear the next consonant joins it). Without a consonant, অ shows, and a
+    /// ি ে ৈ typed ahead or a lone ্ shows on a no-break space.
     var visibleRendered: String {
         guard hasCluster else {
             // অ (Shift+F) shows straight away; an f after it still turns it into আ.
@@ -95,6 +100,9 @@ struct Syllable: Equatable {
             // showing as হেে) nor gets a dotted circle. The space is only shown, never typed.
             // Whatever follows it before the consonant shows too (c f → ো, c Q → েং).
             if isKarAhead { return "\u{00A0}" + rendered }
+            // A lone ্ (g first) shows the same way: a key that changes nothing on screen is one
+            // some apps type themselves (users got "gআমার" for g f m v).
+            if isLoneHasanta { return "\u{00A0}" + rendered }
             return ""
         }
         if isKarAheadOfLink {

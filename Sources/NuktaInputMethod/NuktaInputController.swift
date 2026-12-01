@@ -150,7 +150,12 @@ final class NuktaInputController: IMKInputController {
         }
 
         let shift = event.modifierFlags.contains(.shift)
-        guard let character = KeyCodes.character(for: event.keyCode, shift: shift),
+        let typed = KeyCodes.character(for: event.keyCode, shift: shift)
+        // g after a finished letter (ম typed earlier, or the cursor moved there): the ্ shows on it
+        // at once (ম্) if the app gives us the letter. Read only for g, and only when nothing is
+        // being composed (the engine knows what it typed itself).
+        engine.textBefore = typed == "g" && !engine.isComposing ? writer.scalarBeforeCursor(client) : nil
+        guard let character = typed,
               let out = engine.process(character: character) else {
             // Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
             commitAll(client)

@@ -24,9 +24,9 @@ def _lib():
         signatures = {
             "nukta_picks_new": ([text], void),
             "nukta_picks_free": ([void], None),
-            "nukta_picks_pick": ([void, text], void),
-            "nukta_picks_remember": ([void, text, text], None),
-            "nukta_picks_forget": ([void, text], None),
+            "nukta_picks_pick": ([void, text, text], void),
+            "nukta_picks_remember": ([void, text, text, text], None),
+            "nukta_picks_forget": ([void, text, text], None),
             "nukta_learning_new": ([text], void),
             "nukta_learning_free": ([void], None),
             "nukta_learning_committed": ([void, text, text, ctypes.c_bool, text], None),
@@ -85,16 +85,21 @@ class Picks(_Handle):
     def __init__(self, directory):
         super().__init__(_lib().nukta_picks_new(_c(directory)))
 
-    def pick(self, typed):
-        return _take(self._lib.nukta_picks_pick(self._handle, _c(typed))) if self._handle else None
+    # A pick belongs to the word typed before it (`previous`, None at the start of a line):
+    # পড়ি picked for `pori` after বই comes back after বই only.
 
-    def remember(self, picked, typed):
-        if self._handle:
-            self._lib.nukta_picks_remember(self._handle, _c(picked), _c(typed))
+    def pick(self, typed, previous=None):
+        if not self._handle:
+            return None
+        return _take(self._lib.nukta_picks_pick(self._handle, _c(typed), _c(previous)))
 
-    def forget(self, typed):
+    def remember(self, picked, typed, previous=None):
         if self._handle:
-            self._lib.nukta_picks_forget(self._handle, _c(typed))
+            self._lib.nukta_picks_remember(self._handle, _c(picked), _c(typed), _c(previous))
+
+    def forget(self, typed, previous=None):
+        if self._handle:
+            self._lib.nukta_picks_forget(self._handle, _c(typed), _c(previous))
 
     @classmethod
     def trim(cls, text):

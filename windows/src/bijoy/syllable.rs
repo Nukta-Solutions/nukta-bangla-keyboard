@@ -84,8 +84,7 @@ impl Syllable {
     }
 
     /// What is on screen while the syllable is being typed: everything, a trailing ্ included
-    /// (m g → ম্, so it is clear the next consonant joins it). Only a ্ with no consonant to sit on
-    /// waits for the next key.
+    /// (m g → ম্, so it is clear the next consonant joins it).
     pub(crate) fn visible_rendered(&self) -> String {
         if !self.has_cluster() {
             // অ (Shift+F) shows straight away; an f after it still turns it into আ.
@@ -97,7 +96,11 @@ impl Syllable {
             // showed as হেে) nor gets a dotted circle. The space is only shown, never typed.
             // Whatever follows it before the consonant shows too (c f → ো, c Q → েং).
             // macOS does the same (the kar as marked text); Python still holds it back.
-            if matches!(self.tokens.first(), Some(Token::PreKar(_))) {
+            //
+            // A ্ with no letter to sit on (g f → আ, g first) shows the same way. A key that changes
+            // nothing on screen is one some apps take as unused, and type themselves: users got
+            // "gআমার" for g f m v.
+            if matches!(self.tokens.first(), Some(Token::PreKar(_) | Token::Hasanta)) {
                 return format!("\u{00A0}{}", self.rendered());
             }
             return String::new();

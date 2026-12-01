@@ -194,6 +194,8 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
         self._engine = Engine()
         self._preedit = ""
         self._latin_only = False
+        #: The application can tell us the text around the cursor (IBus surrounding text).
+        self._surrounding = False
 
     # MARK: key handling
 
@@ -228,8 +230,30 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             self._flush()
             return False
 
+        # g after a finished letter (ম typed earlier, or the cursor moved there): the ্ shows on
+        # it at once (ম্) if the application tells us the letter. Read only for g, and only when
+        # nothing is being composed (the engine knows what it typed itself).
+        before = None
+        if character == "g" and not self._engine.is_composing:
+            before = self._char_before()
+        self._engine.set_text_before(before)
         self._show(self._engine.process_character(character))
         return True
+
+    def _char_before(self):
+        """The character just before the cursor, or None: the application doesn't give its text
+        (many don't), or hasn't sent it yet (IBus asks for it the first time, so the first g in a
+        field may not get it)."""
+        if not self._surrounding:
+            return None
+        try:
+            text, cursor, anchor = self.get_surrounding_text()
+            content = text.get_text()
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if cursor != anchor or not 0 < cursor <= len(content):
+            return None
+        return content[cursor - 1]
 
     # MARK: focus and state
 
@@ -244,6 +268,9 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
 
     def do_set_content_type(self, purpose, hints):
         self._latin_only = int(purpose) in LATIN_PURPOSES
+
+    def do_set_capabilities(self, caps):
+        self._surrounding = bool(int(caps) & int(IBus.Capabilite.SURROUNDING_TEXT))
 
     def do_focus_in_id(self, object_path, client):  # ibus 1.5.27+
         self.do_focus_in()

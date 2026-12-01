@@ -69,6 +69,16 @@ struct ClientWriter {
         shown = ""
     }
 
+    /// The character just before the cursor, read from the app; nil when it has no cursor
+    /// position, a selection, or doesn't give its text.
+    func scalarBeforeCursor(_ client: Client) -> Unicode.Scalar? {
+        let selection = client.selectedRange()
+        guard selection.location != NSNotFound, selection.location > 0, selection.length == 0,
+              let text = client.attributedSubstring(from: NSRange(location: selection.location - 1, length: 1))?.string
+        else { return nil }
+        return text.unicodeScalars.last
+    }
+
     /// The cursor may have moved (arrows, Enter, click, shortcut…).
     mutating func forgetContext() {
         context = ""

@@ -97,12 +97,33 @@ final class PhoneticComposerTests: XCTestCase {
         let rig = Rig(directory: directory).type("sonar")
         let index = rig.composer.candidates.firstIndex(of: "সোনার")!
         rig.type(String(index + 1))
-        rig.type("␣sonar␣")
-        XCTAssertEqual(rig.doc, "সোনার সোনার ")
+        // Picked with no word before it: it comes back where there is none. (Enter commits a word
+        // without a newline; with nothing being typed it types one.)
+        rig.type("⏎sonar⏎")
+        XCTAssertEqual(rig.doc, "সোনার\nসোনার")
+
+        // After another word, it was never picked: no preference.
+        rig.type("⏎ami␣sonar⏎")
+        XCTAssertTrue(rig.doc.hasSuffix(" সনার"), rig.doc)
 
         // Picking the plain transliteration again forgets it.
-        rig.type("sonar1␣sonar␣")
-        XCTAssertEqual(rig.doc, "সোনার সোনার সনার সনার ")
+        rig.type("⏎sonar1⏎sonar⏎")
+        XCTAssertTrue(rig.doc.hasSuffix("\nসনার\nসনার"), rig.doc)
+    }
+
+    func testAPickBelongsToTheWordBeforeIt() {
+        let rig = Rig().type("boi␣pori")
+        // ড় as riti spells it (one character, or ড and ়).
+        let index = rig.composer.candidates.firstIndex {
+            $0.replacingOccurrences(of: "\u{09DC}", with: "\u{09A1}\u{09BC}") == "প\u{09A1}\u{09BC}ি"
+        }!
+        let porhi = rig.composer.candidates[index]
+        rig.type(String(index + 1))
+        rig.type("␣boi␣pori␣")
+        XCTAssertEqual(rig.doc, "বই \(porhi) বই \(porhi) ")
+        // After কাপর nothing was picked: the plain transliteration, as always.
+        rig.type("kapor␣pori␣")
+        XCTAssertEqual(rig.doc, "বই \(porhi) বই \(porhi) কাপর পরি ")
     }
 
     func testSmartModeCommitsTheDictionaryWord() {
@@ -293,9 +314,9 @@ final class PhoneticComposerTests: XCTestCase {
     }
 
     func testACorrectionPickedOnceIsSelectedNextTime() {
-        let rig = Rig().type("bnagla↓␣bnagla")
+        let rig = Rig().type("bnagla↓⏎⏎bnagla")
         XCTAssertEqual(rig.marked, "বাংলা")
-        XCTAssertEqual(rig.type("␣").doc, "বাংলা বাংলা ")
+        XCTAssertEqual(rig.type("␣").doc, "বাংলা\nবাংলা ")
     }
 
     // MARK: What the keyboard learns (riti-bridge/src/learning.rs)

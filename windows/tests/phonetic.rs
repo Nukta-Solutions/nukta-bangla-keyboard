@@ -139,15 +139,40 @@ fn phonetic_first_remembers_a_pick() {
     rig.type_keys("sonar");
     let index = rig.index_of("সোনার");
     rig.type_keys(&(index + 1).to_string());
-    rig.type_keys("␣sonar␣");
-    assert_eq!(rig.doc, "সোনার সোনার ");
+    // Picked with no word before it: it comes back where there is none. (Enter commits a word
+    // without a newline; with nothing being typed it types one.)
+    rig.type_keys("⏎sonar⏎");
+    assert_eq!(rig.doc, "সোনার\nসোনার");
 
     // Another app (another process, here another composer on the same directory) sees the pick.
     assert_eq!(Rig::in_directory(|_| {}, directory).type_keys("sonar␣").doc, "সোনার ");
 
+    // After another word, it was never picked: no preference.
+    rig.type_keys("⏎ami␣sonar⏎");
+    assert!(rig.doc.ends_with(" সনার"), "{}", rig.doc);
+
     // Picking the plain transliteration again forgets it.
-    rig.type_keys("sonar1␣sonar␣");
-    assert_eq!(rig.doc, "সোনার সোনার সনার সনার ");
+    rig.type_keys("⏎sonar1⏎sonar⏎");
+    assert!(rig.doc.ends_with("\nসনার\nসনার"), "{}", rig.doc);
+}
+
+#[test]
+fn a_pick_belongs_to_the_word_before_it() {
+    let mut rig = Rig::new();
+    rig.type_keys("boi␣pori");
+    // ড় as riti spells it (one character, or ড and ়).
+    let index = rig
+        .candidates()
+        .iter()
+        .position(|c| c.replace('\u{09DC}', "\u{09A1}\u{09BC}") == "প\u{09A1}\u{09BC}ি")
+        .unwrap_or_else(|| panic!("পড়ি not in {:?}", rig.candidates()));
+    let porhi = rig.candidates()[index].clone();
+    rig.type_keys(&(index + 1).to_string());
+    rig.type_keys("␣boi␣pori␣");
+    assert_eq!(rig.doc, format!("বই {porhi} বই {porhi} "));
+    // After কাপর nothing was picked: the plain transliteration, as always.
+    rig.type_keys("kapor␣pori␣");
+    assert_eq!(rig.doc, format!("বই {porhi} বই {porhi} কাপর পরি "));
 }
 
 #[test]
@@ -453,7 +478,7 @@ fn a_typo_offers_the_word_it_meant_without_selecting_it() {
 fn a_correction_picked_once_is_selected_next_time() {
     let directory = fresh_directory();
     let mut rig = Rig::in_directory(|_| {}, directory.clone());
-    rig.type_keys("bnagla↓␣bnagla");
+    rig.type_keys("bnagla↓⏎⏎bnagla");
     assert_eq!(rig.marked, "বাংলা");
-    assert_eq!(rig.type_keys("␣").doc, "বাংলা বাংলা ");
+    assert_eq!(rig.type_keys("␣").doc, "বাংলা\nবাংলা ");
 }

@@ -338,15 +338,17 @@ impl PhoneticComposer {
         let is_shortcut = self.shortcut_index == Some(index);
         let is_literal = !self.literal.is_empty()
             && (self.literal_index == Some(index) || pick_memory::trim(&text) == pick_memory::trim(&self.literal));
-        // A shortcut is the user's own: nothing to remember or learn about it.
+        let previous = self.previous.take();
+        // A shortcut is the user's own: nothing to remember or learn about it. A pick belongs to the
+        // word before it (none at the start of a line): পড়ি after বই, not after কাপড়.
         if self.options.mode == TypingMode::PhoneticFirst && !is_shortcut && self.literal_index.is_some() {
             if is_literal {
-                self.picks.forget(&self.auxiliary);
+                self.picks.forget(&self.auxiliary, previous.as_deref());
             } else if !contains_emoji(&text) {
-                self.picks.remember(&text, &self.auxiliary);
+                self.picks.remember(&text, &self.auxiliary, previous.as_deref());
             }
         }
-        let previous = self.previous.take().filter(|_| self.options.word_pairs);
+        let previous = previous.filter(|_| self.options.word_pairs);
         if !is_shortcut {
             self.learning.committed(&self.auxiliary, &text, is_literal, previous.as_deref());
         }
@@ -523,7 +525,7 @@ impl PhoneticComposer {
             riti_default
         } else if let Some(literal_index) = self.literal_index {
             let mut selection = literal_index;
-            if let Some(pick) = self.picks.pick(&self.auxiliary) {
+            if let Some(pick) = self.picks.pick(&self.auxiliary, self.previous.as_deref()) {
                 if let Some(picked) = self.candidates.iter().position(|c| pick_memory::trim(c) == pick) {
                     selection = picked;
                 }
@@ -577,7 +579,7 @@ impl PhoneticComposer {
         }
         let first = self.options.mode == TypingMode::PhoneticFirst;
         if first && !kept_selection && Some(self.selected_index) == self.literal_index {
-            if let Some(pick) = self.picks.pick(&self.auxiliary) {
+            if let Some(pick) = self.picks.pick(&self.auxiliary, self.previous.as_deref()) {
                 if let Some(picked) = self.candidates.iter().position(|c| pick_memory::trim(c) == pick) {
                     self.selected_index = picked;
                 }

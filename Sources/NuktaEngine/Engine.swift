@@ -3,8 +3,8 @@ import Foundation
 /// Result of one keystroke.
 /// `committed` is text that is final; `display` is the syllable still being built
 /// (it can still be reordered by later keys).
-/// `visible` is what goes on screen for it, a trailing ্ included (m g → ম্); only a lone ্
-/// waits for the next key.
+/// `visible` is what goes on screen for it, a trailing ্ included (m g → ম্); a lone ্ shows on a
+/// no-break space, like a ি ে ৈ typed first.
 /// `provisional`: `visible` holds a ি ে ৈ on a no-break space that is never typed (typed
 /// before its consonant, pressed once after one, or ahead of a ্: c j g → ে ক্), from the space to
 /// the end. The next key decides where it goes, so the
@@ -28,6 +28,17 @@ public struct Output: Equatable {
 public final class Engine {
     private var syllable = Syllable()
     private var committed = ""
+
+    /// The letter just before the cursor in the app, when the caller could read it (nil when
+    /// unknown). Set before each key, so a ্ typed after a finished letter shows (ম, then g → ম্)
+    /// instead of waiting for the next key. Only matters while nothing is being composed: the
+    /// engine knows what it typed itself.
+    public var textBefore: Unicode.Scalar?
+
+    /// ক … হ, ড় ঢ় য়: a letter a ্ can join.
+    static func isConsonant(_ scalar: Unicode.Scalar) -> Bool {
+        (0x0995...0x09B9).contains(scalar.value) || [0x09DC, 0x09DD, 0x09DF].contains(scalar.value)
+    }
 
     /// ি ে ৈ work as in Avro 4.5.1's Bijoy layout: pressed once they wait for the next
     /// consonant (classic, `c j` → কে); pressed twice right after a consonant they attach to it
@@ -192,8 +203,18 @@ public final class Engine {
 
     /// This keystroke's result: what it finished, and the syllable now being typed.
     private func output() -> Output {
-        Output(committed: committed, display: syllable.rendered, visible: syllable.visibleRendered,
-               provisional: syllable.showsKarApart)
+        // A ্ with no consonant of its own sits on a finished letter when there is one (what this
+        // key just finished, else what was in the app): ম then g shows ম্. Otherwise it shows on
+        // its own, on a no-break space (`visibleRendered`), until g f → আ or g d → ই.
+        var visible = syllable.visibleRendered
+        var provisional = syllable.showsKarApart
+        if syllable.tokens == [.hasanta], let before = committed.unicodeScalars.last ?? textBefore,
+           Self.isConsonant(before) {
+            visible = Syllable.hasantaChar
+            provisional = false // no no-break space to keep out of the document
+        }
+        return Output(committed: committed, display: syllable.rendered, visible: visible,
+                      provisional: provisional)
     }
 
     private func commitSyllable() {

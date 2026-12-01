@@ -205,16 +205,17 @@ public final class PhoneticComposer {
         let text = candidates[index]
         let isShortcut = index == shortcutIndex
         let isLiteral = !literal.isEmpty && (index == literalIndex || PickMemory.trim(text) == PickMemory.trim(literal))
-        // A shortcut is the user's own: nothing to remember or learn about it.
-        if options.mode == .phoneticFirst, literalIndex != nil, !isShortcut {
-            if isLiteral {
-                picks.forget(auxiliary)
-            } else if !Self.containsEmoji(text) {
-                picks.remember(text, for: auxiliary)
-            }
-        }
         let before = previous
         previous = nil
+        // A shortcut is the user's own: nothing to remember or learn about it. A pick belongs to the
+        // word before it (none at the start of a line): পড়ি after বই, not after কাপড়.
+        if options.mode == .phoneticFirst, literalIndex != nil, !isShortcut {
+            if isLiteral {
+                picks.forget(auxiliary, after: before)
+            } else if !Self.containsEmoji(text) {
+                picks.remember(text, for: auxiliary, after: before)
+            }
+        }
         if !isShortcut {
             learning.committed(typed: auxiliary, word: text, literal: isLiteral, previous: options.wordPairs ? before : nil)
         }
@@ -376,7 +377,7 @@ public final class PhoneticComposer {
             selection = ritiDefault
         } else if let literalIndex {
             selection = literalIndex
-            if let pick = picks.pick(for: auxiliary),
+            if let pick = picks.pick(for: auxiliary, after: previous),
                let picked = candidates.firstIndex(where: { PickMemory.trim($0) == pick }) {
                 selection = picked
             }
@@ -413,7 +414,7 @@ public final class PhoneticComposer {
             at += 1
         }
         if options.mode == .phoneticFirst, !keptSelection, selectedIndex == literalIndex,
-           let pick = picks.pick(for: auxiliary),
+           let pick = picks.pick(for: auxiliary, after: previous),
            let picked = candidates.firstIndex(where: { PickMemory.trim($0) == pick }) {
             selectedIndex = picked
         }

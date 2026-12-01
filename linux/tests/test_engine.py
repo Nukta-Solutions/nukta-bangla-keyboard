@@ -262,8 +262,9 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(visible_after("djg"), "\N{NO-BREAK SPACE}িক্")
         self.assertEqual(visible_after("cjgk"), "ক্তে")
         self.assertEqual(type_keys("vcjgk"), "রক্তে")
-        # A lone ্ (nothing to sit on) still waits.
-        self.assertEqual(visible_after("g"), "")
+        # A lone ্ (nothing to sit on) shows on a no-break space: a key that changes nothing on
+        # screen is one some applications type themselves (users got "gআমার").
+        self.assertEqual(visible_after("g"), "\N{NO-BREAK SPACE}্")
 
     def test_backspace_after_visible_hasanta(self):
         # g pressed twice by mistake (ম্‌), then backspace: the ম comes back, and g makes ম্ again.
@@ -278,6 +279,31 @@ class EngineTests(unittest.TestCase):
         for keys, typed in (("mggr", "ম্‌প"), ("mggf", "ম্‌া"), ("mggA", "ম্‌র্"), ("mggQ", "ম্‌ং"),
                             ("mggc", "ম্‌ে"), ("mgg", "ম্‌")):
             self.assertEqual(type_keys(keys), typed, keys)
+
+    def test_lone_hasanta_shows_after_a_finished_consonant(self):
+        # ম in the application, then g: the ্ shows at once (ম্), and ম + ্ + প is typed.
+        def after(before, keys):
+            e = Engine()
+            steps = []
+            for c in keys:
+                e.set_text_before(before)
+                out = e.process_character(c)
+                steps.append((out.committed, out.visible))
+            return steps
+        self.assertEqual(after("ম", "gr"), [("", "্"), ("্", "প")])
+        # g + kar still makes the full vowel.
+        self.assertEqual(after("ম", "gd")[1], ("ই", ""))
+        self.assertEqual(after("য়", "g")[0][1], "্")
+        # After a space, a kar, ্ or nothing known, it shows on its own.
+        for before in (" ", "া", "্", None):
+            self.assertEqual(after(before, "g")[0][1], "\N{NO-BREAK SPACE}্", before)
+        # What this key itself finished counts: কা then g shows ্ on its own.
+        e = Engine()
+        e.process_character("j")
+        e.process_character("f")
+        e.set_text_before("ম")
+        out = e.process_character("g")
+        self.assertEqual((out.committed, out.visible), ("কা", "\N{NO-BREAK SPACE}্"))
 
     def test_stray_hasanta_is_left_out(self):
         # A ্ pressed by mistake before a kar or ং ঃ ঁ is left out instead of typing a broken

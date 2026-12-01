@@ -82,13 +82,18 @@ class Syllable:
 
     @property
     def visible_rendered(self):
-        """Nothing goes on screen until there is a consonant to hang it on (a lone ্ waits for the
-        next key: it may turn into a full vowel). A trailing ্ after a consonant shows at once
-        (``m g`` → ম্), so it is clear the next consonant joins it."""
+        """Nothing goes on screen until there is a consonant to hang it on, except অ and a lone ্.
+        A trailing ্ after a consonant shows at once (``m g`` → ম্), so it is clear the next
+        consonant joins it."""
         if not self.has_cluster:
             # অ (Shift+F) shows straight away; an f after it still turns it into আ.
             if self.tokens and self.tokens[0][0] == "vowel":
                 return self.rendered
+            # A lone ্ (g first, on the way to g f → আ) shows on a no-break space (only shown,
+            # never typed): a key that changes nothing on screen is one some applications type
+            # themselves (users got "gআমার" for g f m v).
+            if self.tokens and self.tokens[0][0] == "hasanta":
+                return "\N{NO-BREAK SPACE}" + self.rendered
             return ""
         if self.last_is_hasanta and self.has_pre_kar:
             # A ি ে ৈ typed ahead (c j g, on the way to ক্তে) can't sit after the ্: ক্ে would

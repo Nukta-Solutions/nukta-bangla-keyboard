@@ -147,12 +147,31 @@ class PhoneticComposerTests(unittest.TestCase):
         rig = self.rig()
         rig.type("sonar")
         rig.type(str(rig.candidates.index("সোনার") + 1))
-        rig.type("␣sonar␣")
-        self.assertEqual(rig.doc, "সোনার সোনার ")
+        # Picked with no word before it: it comes back where there is none. (Enter commits a word
+        # without a newline; with nothing being typed it types one.)
+        rig.type("⏎sonar⏎")
+        self.assertEqual(rig.doc, "সোনার\nসোনার")
+
+        # After another word, it was never picked: no preference.
+        rig.type("⏎ami␣sonar⏎")
+        self.assertTrue(rig.doc.endswith(" সনার"), rig.doc)
 
         # Picking the plain transliteration again forgets it.
-        rig.type("sonar1␣sonar␣")
-        self.assertEqual(rig.doc, "সোনার সোনার সনার সনার ")
+        rig.type("⏎sonar1⏎sonar⏎")
+        self.assertTrue(rig.doc.endswith("\nসনার\nসনার"), rig.doc)
+
+    def test_a_pick_belongs_to_the_word_before_it(self):
+        rig = self.rig().type("boi␣pori")
+        # ড় as riti spells it (one character, or ড and ়).
+        index = next(i for i, c in enumerate(rig.candidates)
+                     if c.replace("ড়", "ড়") == "পড়ি")
+        porhi = rig.candidates[index]
+        rig.type(str(index + 1))
+        rig.type("␣boi␣pori␣")
+        self.assertEqual(rig.doc, f"বই {porhi} বই {porhi} ")
+        # After কাপর nothing was picked: the plain transliteration, as always.
+        rig.type("kapor␣pori␣")
+        self.assertEqual(rig.doc, f"বই {porhi} বই {porhi} কাপর পরি ")
 
     def test_smart_mode_commits_the_dictionary_word(self):
         self.assertEqual(self.rig(mode=SMART).type("sonar␣").doc, "সোনার ")
@@ -320,9 +339,9 @@ class PhoneticComposerTests(unittest.TestCase):
         self.assertEqual(self.rig(mode=SMART).type("bnagla␣").doc, "বনাগ্লা ")
 
     def test_a_correction_picked_once_is_selected_next_time(self):
-        rig = self.rig().type("bnagla↓␣bnagla")
+        rig = self.rig().type("bnagla↓⏎⏎bnagla")
         self.assertEqual(rig.marked, "বাংলা")
-        self.assertEqual(rig.type("␣").doc, "বাংলা বাংলা ")
+        self.assertEqual(rig.type("␣").doc, "বাংলা\nবাংলা ")
 
     def test_shift_delete_forgets_a_learned_word(self):
         rig = self.rig()

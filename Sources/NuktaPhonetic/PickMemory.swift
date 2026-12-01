@@ -25,20 +25,35 @@ final class PickMemory {
         nukta_picks_free(handle)
     }
 
-    /// The remembered pick for `typed` (roman, as typed), trimmed of punctuation.
-    func pick(for typed: String) -> String? {
+    /// The remembered pick for `typed` (roman, as typed) after `previous`, trimmed of punctuation.
+    /// A pick belongs to the word typed before it (nil at the start of a line): পড়ি picked for
+    /// `pori` after বই comes back after বই only.
+    func pick(for typed: String, after previous: String?) -> String? {
         guard let handle else { return nil }
-        return CStrings.take(typed.withCString { nukta_picks_pick(handle, $0) })
+        return CStrings.take(typed.withCString { typed in
+            Self.withOptionalCString(previous) { nukta_picks_pick(handle, typed, $0) }
+        })
     }
 
-    func remember(_ picked: String, for typed: String) {
+    func remember(_ picked: String, for typed: String, after previous: String?) {
         guard let handle else { return }
-        picked.withCString { picked in typed.withCString { nukta_picks_remember(handle, picked, $0) } }
+        picked.withCString { picked in
+            typed.withCString { typed in
+                Self.withOptionalCString(previous) { nukta_picks_remember(handle, picked, typed, $0) }
+            }
+        }
     }
 
-    func forget(_ typed: String) {
+    func forget(_ typed: String, after previous: String?) {
         guard let handle else { return }
-        typed.withCString { nukta_picks_forget(handle, $0) }
+        typed.withCString { typed in
+            Self.withOptionalCString(previous) { nukta_picks_forget(handle, typed, $0) }
+        }
+    }
+
+    private static func withOptionalCString<T>(_ text: String?, _ body: (UnsafePointer<CChar>?) -> T) -> T {
+        guard let text else { return body(nil) }
+        return text.withCString { body($0) }
     }
 
     static func trim(_ text: String) -> String {

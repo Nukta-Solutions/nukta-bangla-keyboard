@@ -263,12 +263,14 @@ fn hasanta_shows_at_once() {
         None => e.commit().committed,
     }).collect();
     assert_eq!(typed, "রক্তে");
-    // A lone ্ (nothing to sit on) still waits.
-    assert_eq!(visible_after("g"), "");
+    // A lone ্ (nothing to sit on) shows on a no-break space, like a kar typed first: a key that
+    // changes nothing on screen is one some apps type themselves (users got "gআমার").
+    assert_eq!(visible_after("g"), "\u{00A0}\u{09CD}");
 }
 
 /// A ্ typed after a finished letter shows on it at once when the letter is a consonant (ম, then
-/// g → ম্); after anything else (a space, a kar) it waits, so g f → আ and g d → ই show no ্ first.
+/// g → ম্); after anything else (a space, a kar) it shows on its own, on a no-break space, until
+/// g f → আ or g d → ই.
 #[test]
 fn lone_hasanta_shows_after_a_finished_consonant() {
     fn after(before: Option<char>, keys: &str) -> Vec<(String, String)> {
@@ -289,17 +291,17 @@ fn lone_hasanta_shows_after_a_finished_consonant() {
     assert_eq!(after(Some('ম'), "gd")[1], ("ই".into(), String::new()));
     // য় and ড় take it too.
     assert_eq!(after(Some('\u{09DF}'), "g")[0].1, "\u{09CD}");
-    // After a space, a kar, or nothing known, it waits as before.
+    // After a space, a kar, or nothing known, it shows on its own.
     for before in [Some(' '), Some('া'), Some('্'), None] {
-        assert_eq!(after(before, "g")[0].1, "", "{before:?}");
+        assert_eq!(after(before, "g")[0].1, "\u{00A0}\u{09CD}", "{before:?}");
     }
-    // What this key itself finished counts, not what was in the app: কা then g waits.
+    // What this key itself finished counts, not what was in the app: কা then g shows ্ on its own.
     let mut e = Engine::new();
     e.process_character('j');
     e.process_character('f');
     e.set_text_before(Some('ম'));
     let out = e.process_character('g').unwrap();
-    assert_eq!((out.committed.as_str(), out.visible.as_str()), ("কা", ""));
+    assert_eq!((out.committed.as_str(), out.visible.as_str()), ("কা", "\u{00A0}\u{09CD}"));
     // Backspace takes the ্ off again.
     let mut e = Engine::new();
     e.set_text_before(Some('ম'));

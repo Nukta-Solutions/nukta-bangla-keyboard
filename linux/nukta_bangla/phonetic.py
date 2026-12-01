@@ -334,13 +334,14 @@ class PhoneticComposer:
         is_shortcut = index == self._shortcut_index
         is_literal = bool(self._literal) and (
             index == self._literal_index or PickMemory.trim(text) == PickMemory.trim(self._literal))
-        # A shortcut is the user's own: nothing to remember or learn about it.
+        previous, self._previous = self._previous, None
+        # A shortcut is the user's own: nothing to remember or learn about it. A pick belongs to
+        # the word before it (none at the start of a line): পড়ি after বই, not after কাপড়.
         if self.options.mode == PHONETIC_FIRST and self._literal_index is not None and not is_shortcut:
             if is_literal:
-                self._picks.forget(self.auxiliary)
+                self._picks.forget(self.auxiliary, previous)
             elif not contains_emoji(text):
-                self._picks.remember(text, self.auxiliary)
-        previous, self._previous = self._previous, None
+                self._picks.remember(text, self.auxiliary, previous)
         if not self.options.word_pairs:
             previous = None
         if not is_shortcut:
@@ -493,7 +494,7 @@ class PhoneticComposer:
             selection = riti_default
         elif self._literal_index is not None:
             selection = self._literal_index
-            pick = self._picks.pick(self.auxiliary)
+            pick = self._picks.pick(self.auxiliary, self._previous)
             if pick is not None:
                 picked = next((position for position, text in enumerate(self.candidates)
                                if PickMemory.trim(text) == pick), None)
@@ -557,7 +558,7 @@ class PhoneticComposer:
             at += 1
         if (self.options.mode == PHONETIC_FIRST and not kept_selection
                 and self.selected_index == self._literal_index):
-            pick = self._picks.pick(self.auxiliary)
+            pick = self._picks.pick(self.auxiliary, self._previous)
             if pick is not None:
                 for index, candidate in enumerate(self.candidates):
                     if PickMemory.trim(candidate) == pick:

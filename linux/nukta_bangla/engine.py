@@ -33,10 +33,33 @@ class Output:
         return f"Output(committed={self.committed!r}, display={self.display!r}, visible={self.visible!r})"
 
 
+def is_consonant(character):
+    """ক … হ, ড় ঢ় য়: a letter a ্ can join."""
+    return bool(character) and ("\u0995" <= character <= "\u09b9" or character in "\u09dc\u09dd\u09df")
+
+
 class Engine:
     def __init__(self):
         self._syllable = Syllable()
         self._committed = ""
+        #: The letter just before the cursor in the application, when the caller could read it.
+        self._before = None
+
+    def set_text_before(self, before):
+        """Tells the engine the letter just before the cursor (None when unknown), so a ্ typed
+        after a finished letter shows (ম, then g → ম্) instead of waiting for the next key. Only
+        matters while nothing is being composed: the engine knows what it typed itself."""
+        self._before = before
+
+    def _visible(self):
+        """A ্ with no consonant of its own sits on a finished letter when there is one (what this
+        key just finished, else what was in the app): ম then g shows ম্. Otherwise it shows on its
+        own, on a no-break space, until g f → আ or g d → ই (see `Syllable.visible_rendered`)."""
+        if self._syllable.tokens == [("hasanta",)]:
+            before = self._committed[-1:] or self._before
+            if is_consonant(before):
+                return HASANTA
+        return self._syllable.visible_rendered
 
     @property
     def is_composing(self):
@@ -168,7 +191,7 @@ class Engine:
         else:  # pragma: no cover - the key map produces no other kinds
             raise ValueError(f"unknown key {key!r}")
 
-        return Output(self._committed, self._syllable.rendered, self._syllable.visible_rendered)
+        return Output(self._committed, self._syllable.rendered, self._visible())
 
     def backspace(self):
         """Undoes the last keystroke of the current syllable. Returns None when nothing is being
@@ -176,7 +199,8 @@ class Engine:
         if self._syllable.is_empty:
             return None
         self._syllable.remove_last()
-        return Output("", self._syllable.rendered, self._syllable.visible_rendered)
+        self._committed = ""
+        return Output("", self._syllable.rendered, self._visible())
 
     def commit(self):
         """Finalises the current syllable."""

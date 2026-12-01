@@ -591,7 +591,7 @@ mod tests {
         learning.committed("rafsan", "রাফসান", true, Some("আমি"));
         learning.committed("rafsan", "রাফসান", true, None);
         learning.committed("tumpa", "টুম্পা", true, None);
-        crate::picks::Picks::new(&directory).remember("সোনার", "sonar");
+        crate::picks::Picks::new(&directory).remember("সোনার", "sonar", None);
         let mut store = Shortcuts::new(&directory);
         store.set("asw", "আসসালামু আলাইকুম").unwrap();
         assert_eq!(summary(&directory), Summary { learned: 1, learning: 1, pairs: 1, picks: 1, shortcuts: 1 });
@@ -611,7 +611,7 @@ mod tests {
         import(&other, &exported).unwrap();
         let words = Learning::new(&other).words();
         assert_eq!(words[0], Word { word: "রাফসান".into(), roman: "rafsan".into(), count: 4 });
-        assert_eq!(crate::picks::Picks::new(&other).pick("sonar").as_deref(), Some("সোনার"));
+        assert_eq!(crate::picks::Picks::new(&other).pick("sonar", None).as_deref(), Some("সোনার"));
 
         assert_eq!(import(&other, "{}"), Err(ImportError::NotOurs));
         assert_eq!(import(&other, "not json"), Err(ImportError::NotOurs));

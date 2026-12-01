@@ -25,9 +25,10 @@ void nukta_string_free(char *text);
 typedef struct NuktaPicks NuktaPicks;
 NuktaPicks *nukta_picks_new(const char *directory);
 void nukta_picks_free(NuktaPicks *picks);
-char *nukta_picks_pick(NuktaPicks *picks, const char *typed);
-void nukta_picks_remember(NuktaPicks *picks, const char *picked, const char *typed);
-void nukta_picks_forget(NuktaPicks *picks, const char *typed);
+/// `previous`: the word typed just before (only a space between), or NULL.
+char *nukta_picks_pick(NuktaPicks *picks, const char *typed, const char *previous);
+void nukta_picks_remember(NuktaPicks *picks, const char *picked, const char *typed, const char *previous);
+void nukta_picks_forget(NuktaPicks *picks, const char *typed, const char *previous);
 
 // What the keyboard learns, and control over it (riti-bridge/src/learning.rs).
 typedef struct NuktaLearning NuktaLearning;

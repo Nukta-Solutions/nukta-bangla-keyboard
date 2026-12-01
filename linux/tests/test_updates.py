@@ -37,6 +37,13 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(updates.bangla_digits("1.0.3"), "১.০.৩")
 
 
+class FeedbackTests(unittest.TestCase):
+    def test_the_feedback_link_carries_only_the_version_and_the_system(self):
+        self.assertEqual(updates.feedback_url(),
+                         "https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback"
+                         f"?v={updates.current()}&os=linux")
+
+
 class ReleaseTests(unittest.TestCase):
     def test_reads_a_github_release(self):
         body = ("Intro paragraph.\r\n\r\n- ফোনেটিক সাজেশন আরও দ্রুত\r\n* বিজয়ে যুক্তাক্ষর ঠিক\r\n"

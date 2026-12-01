@@ -97,6 +97,18 @@ class IBusLayerTests(unittest.TestCase):
         self.assertFalse(handled)                  # ⌃A selects all, as always
         self.assertEqual(e.committed, "কি")
 
+    def test_the_menu_opens_the_feedback_form(self):
+        from nukta_bangla import ibus_engine, updates
+        keys = [p.key for p in self.engine.layout_properties().properties]
+        self.assertIn("feedback", keys)
+        opened = []
+        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
+        try:
+            self.engine.do_property_activate("feedback", IBus.PropState.UNCHECKED)
+        finally:
+            ibus_engine.open_uri = real
+        self.assertEqual(opened, [updates.feedback_url()])
+
     def test_key_release_is_ignored(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("j"), KEYCODE["j"],

@@ -173,6 +173,11 @@ class PhoneticComposerTests(unittest.TestCase):
         rig.type("kapor␣pori␣")
         self.assertEqual(rig.doc, f"বই {porhi} বই {porhi} কাপর পরি ")
 
+        # Picked with the arrows instead of a number: still after বই.
+        rig = self.rig().type("boi␣pori" + "↓" * index)
+        self.assertEqual(rig.marked, porhi)
+        self.assertEqual(rig.type("␣boi␣pori").marked, porhi)
+
     def test_smart_mode_commits_the_dictionary_word(self):
         self.assertEqual(self.rig(mode=SMART).type("sonar␣").doc, "সোনার ")
 

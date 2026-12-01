@@ -157,6 +157,10 @@ mod app {
         view: 24.0,
         paths: &["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"],
     };
+    const MESSAGE: Icon = Icon {
+        view: 24.0,
+        paths: &["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+    };
     const COMMAND: Icon = Icon {
         view: 24.0,
         paths: &["M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"],
@@ -183,6 +187,8 @@ mod app {
         Direction(PopupDirection),
         AutoUpdate,
         CheckNow,
+        /// মতামত দিন: the feedback page in the browser.
+        Feedback,
         /// বিজয় লেআউট দেখুন / ফোনেটিক গাইড দেখুন, under the layout picker.
         OpenBijoyLayout,
         OpenPhoneticGuide,
@@ -863,6 +869,7 @@ mod app {
             right_y = shortcuts_card(ctx, right, right_y + GAP, column);
         }
         left_y = update_card(ctx, s, check, PAD, left_y + GAP, left_width);
+        left_y = feedback_card(ctx, PAD, left_y + GAP, left_width);
         let bottom = left_y.max(right_y) + 14.0;
         ctx.text("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Rect::new(0.0, bottom, SETTINGS_WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
         bottom + 18.0 + 18.0
@@ -1158,6 +1165,32 @@ mod app {
         })
     }
 
+    /// সমস্যা বা মতামত: মতামত দিন opens the website's feedback form.
+    fn feedback_card(ctx: &mut Ctx, x: f32, y: f32, width: f32) -> f32 {
+        let summary = "কোনো সমস্যা পেলে বা কিছু বলতে চাইলে আমাদের জানান। ব্রাউজারে একটা ফর্ম খুলবে।";
+        with_card(ctx, x, y, width, |ctx| {
+            let inner = x + CARD_PAD;
+            let inner_width = width - 2.0 * CARD_PAD;
+            let y = ctx.heading(&MESSAGE, "সমস্যা বা মতামত", inner, y + CARD_PAD, inner_width);
+            let label = "মতামত দিন";
+            let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 32.0;
+            let text_width = inner_width - button_width - 16.0;
+            let style = Style::new(12.5).wrap();
+            let height = ctx.height(summary, style, text_width);
+            let row = height.max(34.0);
+            ctx.text(summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
+            let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
+            ctx.button(button, label, Action::Feedback, true);
+            y + row
+        })
+    }
+
+    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link:
+    /// the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ).
+    fn feedback_url() -> String {
+        format!("https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?v={}&os=windows", update::CURRENT)
+    }
+
     /// What "এখনই খুঁজুন" last found, with the button beside it (in the update card and in About).
     /// Returns its bottom.
     fn check_row(ctx: &mut Ctx, check: Check, inner: f32, y: f32, inner_width: f32) -> f32 {
@@ -1360,6 +1393,7 @@ mod app {
     fn act(action: Action) {
         match action {
             Action::CheckNow => return check_now(),
+            Action::Feedback => return open_url(&feedback_url()),
             Action::OpenShortcuts => return run_self("--shortcuts"),
             Action::OpenBijoyLayout => return run_self("--bijoy-layout"),
             Action::OpenPhoneticGuide => return run_self("--phonetic-guide"),

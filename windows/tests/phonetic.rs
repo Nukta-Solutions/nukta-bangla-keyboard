@@ -173,6 +173,16 @@ fn a_pick_belongs_to_the_word_before_it() {
     // After কাপর nothing was picked: the plain transliteration, as always.
     rig.type_keys("kapor␣pori␣");
     assert_eq!(rig.doc, format!("বই {porhi} বই {porhi} কাপর পরি "));
+
+    // Picked with the arrows instead of a number: still after বই.
+    let mut rig = Rig::new();
+    rig.type_keys("boi␣pori");
+    for _ in 0..index {
+        rig.type_keys("↓");
+    }
+    assert_eq!(rig.marked, porhi);
+    rig.type_keys("␣boi␣pori");
+    assert_eq!(rig.marked, porhi);
 }
 
 #[test]

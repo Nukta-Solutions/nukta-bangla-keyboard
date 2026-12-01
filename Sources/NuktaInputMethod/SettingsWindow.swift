@@ -58,6 +58,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         var left: [NSView] = [layoutCard(width: leftWidth)]
         if phonetic { left.append(typingCard(width: column)) }
         left.append(updateCard(width: leftWidth))
+        left.append(feedbackCard(width: leftWidth))
         let leftColumn = Theme.vstack(left, spacing: Self.gap)
         var columns: NSView = leftColumn
         if phonetic {
@@ -315,6 +316,29 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             Theme.rule(width: inner),
             checkRow,
         ], width: width)
+    }
+
+    /// সমস্যা বা মতামত: মতামত দিন opens the website's feedback form.
+    private func feedbackCard(width: CGFloat) -> NSView {
+        let inner = width - 32
+        let button = DialogButton(title: "মতামত দিন", brand: false, target: self, action: #selector(openFeedback(_:)))
+        let buttonWidth = button.constraints.first { $0.firstAttribute == .width }?.constant ?? 100
+        let summary = Theme.wrapping("কোনো সমস্যা পেলে বা কিছু বলতে চাইলে আমাদের জানান। ব্রাউজারে একটা ফর্ম খুলবে।",
+                                     Fonts.ui(12.5), Theme.dim, width: inner - buttonWidth - 16)
+        let row = NSStackView(views: [summary, button])
+        row.spacing = 16
+        row.alignment = .centerY
+        return Self.card([Theme.heading("bubble.left", "সমস্যা বা মতামত"), row], width: width)
+    }
+
+    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link:
+    /// the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ).
+    static var feedbackURL: URL? {
+        URL(string: "https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?v=\(Updates.current)&os=macos")
+    }
+
+    @objc private func openFeedback(_ sender: Any?) {
+        if let url = Self.feedbackURL { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Changes

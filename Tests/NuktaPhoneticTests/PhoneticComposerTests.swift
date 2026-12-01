@@ -124,6 +124,11 @@ final class PhoneticComposerTests: XCTestCase {
         // After কাপর nothing was picked: the plain transliteration, as always.
         rig.type("kapor␣pori␣")
         XCTAssertEqual(rig.doc, "বই \(porhi) বই \(porhi) কাপর পরি ")
+
+        // Picked with the arrows instead of a number: still after বই.
+        let arrows = Rig().type("boi␣pori" + String(repeating: "↓", count: index))
+        XCTAssertEqual(arrows.marked, porhi)
+        XCTAssertEqual(arrows.type("␣boi␣pori").marked, porhi)
     }
 
     func testSmartModeCommitsTheDictionaryWord() {

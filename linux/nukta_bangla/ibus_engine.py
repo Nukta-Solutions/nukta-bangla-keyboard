@@ -12,6 +12,8 @@ the layout menu below, the counterpart of the macOS **নু** menu, with the up
 (``updates.py``).
 """
 
+import sys
+
 import gi
 
 gi.require_version("IBus", "1.0")
@@ -95,6 +97,16 @@ LAYOUTS = (
 _bus = None
 
 
+def open_uri(uri):
+    """Opens a link in the default browser; a failure only goes to the log."""
+    try:
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+        Gio.AppInfo.launch_default_for_uri(uri, None)
+    except Exception as error:      # no desktop session, no browser: nothing to show the user
+        print(f"নুকতা বাংলা: cannot open {uri} — {error}", file=sys.stderr)
+
+
 class LayoutMenu:
     """The layout menu both engines show, the counterpart of the macOS **নু** menu.
 
@@ -152,6 +164,10 @@ class LayoutMenu:
             "learned", IBus.PropType.NORMAL, IBus.Text.new_from_string("কিবোর্ড যা শিখেছে…"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: শেখা নতুন শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
             True, True, IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "feedback", IBus.PropType.NORMAL, IBus.Text.new_from_string("সমস্যা বা মতামত জানান…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: ব্রাউজারে মতামতের ফর্ম খুলবে"),
+            True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new("update", IBus.PropType.MENU,
                                             IBus.Text.new_from_string("আপডেট"), "",
                                             IBus.Text.new_from_string("নুকতা বাংলা: আপডেট"),
@@ -168,6 +184,8 @@ class LayoutMenu:
         elif name == "guide":
             from .guide_dialog import open_guide
             open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
+        elif name == "feedback":
+            open_uri(updates.feedback_url())
         elif name in ("shortcuts", "learned"):
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
             open_dialog("shortcuts_dialog" if name == "shortcuts" else "learned_dialog")

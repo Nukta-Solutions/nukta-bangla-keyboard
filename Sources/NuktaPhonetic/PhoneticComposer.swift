@@ -133,6 +133,14 @@ public final class PhoneticComposer {
     }
 
     public func handle(_ key: Key) -> Output {
+        // Moving in the list (or Esc) while a word is typed stays within that word: the word before
+        // it is still the previous one (বই, ↓ to পড়ি: the pick belongs after বই).
+        let withinWord: Bool
+        switch key {
+        case .up, .down, .tab, .escape: withinWord = isComposing
+        case .left, .right: withinWord = isComposing && horizontalNavigation
+        default: withinWord = false
+        }
         let out = handleKey(key)
         // Only a space keeps the last word as the one before the next; any other key that isn't
         // typing (Return, arrows, Esc…) starts afresh, after the word it committed has been learned.
@@ -141,6 +149,8 @@ public final class PhoneticComposer {
             previous = justCommitted
             justCommitted = nil
         case .character, .backspace, .forgetWord:
+            break
+        case _ where withinWord:
             break
         default:
             previous = nil

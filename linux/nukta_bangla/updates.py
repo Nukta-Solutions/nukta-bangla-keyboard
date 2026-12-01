@@ -55,6 +55,12 @@ def current():
 
 # MARK: Reading GitHub's answer
 
+def feedback_url():
+    """The website's feedback form, told this keyboard's version and system. Nothing else goes in
+    the link: the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ)."""
+    return f"{WEBSITE}/feedback?v={current()}&os=linux"
+
+
 def version_parts(version):
     """1.0.3 → [1, 0, 3]. Anything after a "-" or "+" (1.1.0-beta) is ignored; so is a leading "v"."""
     core = re.split(r"[-+]", version.strip().lstrip("vV"), maxsplit=1)[0]

@@ -255,12 +255,21 @@ impl PhoneticComposer {
     }
 
     pub fn handle(&mut self, key: Key) -> Output {
+        // Moving in the list (or Esc) while a word is typed stays within that word: the word before
+        // it is still the previous one (বই, ↓ to পড়ি: the pick belongs after বই).
+        let within_word = self.is_composing()
+            && match key {
+                Key::Up | Key::Down | Key::Tab { .. } | Key::Escape => true,
+                Key::Left | Key::Right => self.horizontal_navigation,
+                _ => false,
+            };
         let out = self.handle_key(key);
         // Only a space keeps the last word as the one before the next; any other key that isn't
         // typing (Enter, arrows, Esc…) starts afresh, after the word it committed has been learned.
         match key {
             Key::Space => self.previous = self.just_committed.take(),
             Key::Character(..) | Key::Backspace { .. } | Key::ForgetWord => {}
+            _ if within_word => {}
             _ => {
                 self.previous = None;
                 self.just_committed = None;

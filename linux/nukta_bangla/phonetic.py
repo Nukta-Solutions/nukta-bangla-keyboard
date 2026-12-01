@@ -269,12 +269,17 @@ class PhoneticComposer:
         return info.st_mtime_ns, info.st_size
 
     def handle(self, key):
+        # Moving in the list (or Esc) while a word is typed stays within that word: the word before
+        # it is still the previous one (বই, ↓ to পড়ি: the pick belongs after বই).
+        within_word = self.is_composing and (
+            key.kind in ("up", "down", "tab", "escape")
+            or (key.kind in ("left", "right") and self.horizontal_navigation))
         out = self._handle(key)
         # Only a space keeps the last word as the one before the next; any other key that isn't
         # typing (Enter, arrows, Esc…) starts afresh, after the word it committed has been learned.
         if key.kind == "space":
             self._previous, self._just_committed = self._just_committed, None
-        elif key.kind not in ("printable", "backspace", "forget"):
+        elif key.kind not in ("printable", "backspace", "forget") and not within_word:
             self._previous = self._just_committed = None
         return out
 

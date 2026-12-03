@@ -26,6 +26,15 @@ public final class Learning {
         public var pairs = 0
         public var picks = 0
         public var shortcuts = 0
+
+        // Spelled out because the built-in one is internal, and the app (another module) needs Summary().
+        public init(learned: Int = 0, learning: Int = 0, pairs: Int = 0, picks: Int = 0, shortcuts: Int = 0) {
+            self.learned = learned
+            self.learning = learning
+            self.pairs = pairs
+            self.picks = picks
+            self.shortcuts = shortcuts
+        }
     }
 
     /// What an import brought in.

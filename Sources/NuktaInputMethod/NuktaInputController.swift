@@ -140,12 +140,11 @@ final class NuktaInputController: IMKInputController {
         }
 
         if event.keyCode == KeyCodes.space && engine.isComposing {
-            // The space goes in with the syllable, not to the app as a key: an app that takes the
-            // commit late (LibreOffice) would otherwise put the space inside the marked text,
-            // where the syllable then replaces it.
-            commitAll(client)
-            client.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
-            writer.noteAppTyped(" ")
+            // The space goes in with the syllable, in one insert, not to the app as a key: an app
+            // that takes the commit late (LibreOffice) would otherwise put the space inside the
+            // marked text, and one that takes each insert late would apply the syllable over a
+            // space inserted separately. Either way the space between words was lost.
+            commitAll(client, trailing: " ")
             return true
         }
 
@@ -157,6 +156,13 @@ final class NuktaInputController: IMKInputController {
         engine.textBefore = typed == "g" && !engine.isComposing ? writer.scalarBeforeCursor(client) : nil
         guard let character = typed,
               let out = engine.process(character: character) else {
+            // ↩ / ⇧↩ with marked text in WhatsApp: only finish the syllable. Passed on, the app
+            // may make the new line before taking the letter, which then shows twice.
+            let isEnter = event.keyCode == 36 || event.keyCode == 76
+            if isEnter && writer.enterMustOnlyCommit {
+                commitAll(client)
+                return true
+            }
             // Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
             commitAll(client)
             if let text = event.characters, !text.isEmpty, text.unicodeScalars.allSatisfy(Self.isPrintable) {
@@ -265,10 +271,13 @@ final class NuktaInputController: IMKInputController {
     }
 
     /// Finishes whatever is being composed, in either layout.
-    private func commitAll(_ client: Client?) {
+    /// `trailing` (Bijoy's space) goes into the app in the same insert as the syllable.
+    private func commitAll(_ client: Client?, trailing: String = "") {
         let out = engine.commit()
-        if let client {
-            writer.apply(out, to: client)
+        if let client, writer.apply(out, to: client, trailing: trailing) != nil, !trailing.isEmpty {
+            // The writer gave up on this field before inserting: the space still goes in.
+            client.insertText(trailing, replacementRange: NSRange(location: NSNotFound, length: 0))
+            writer.noteAppTyped(trailing)
         }
         writer.reset()
 

@@ -49,6 +49,9 @@ const CODE_BOX_LIMIT: usize = 40;
 /// Shown when a space, digit or sign typed in the code box is dropped. A code can't have a space:
 /// in phonetic typing Space ends the word, so `suvo kemo` would never be one code.
 const LETTERS_ONLY: &str = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।";
+/// Under the code box and the text box: what each takes. The same on macOS and Linux.
+const CODE_HINT: &str = "শুধু ইংরেজি অক্ষর";
+const TEXT_HINT: &str = "বাংলা লিখতে কিবোর্ড নুকতায় বদলাতে হতে পারে। ইংরেজিতে লিখলেও বাংলা হয়ে যাবে।";
 
 const X: Icon = Icon { view: 24.0, paths: &["M18 6 6 18", "m6 6 12 12"] };
 
@@ -208,6 +211,16 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     d.text_box.set(text_box);
     ctx.primary(Rect::new(WIDTH - PAD - button_width, y, button_width, BOX_HEIGHT), label, Action::SaveShortcut, true);
     y += BOX_HEIGHT;
+
+    // What each box takes, under it.
+    y += 6.0;
+    let hint_style = Style::new(12.0).wrap();
+    let text_hint_width = WIDTH - PAD - text_left;
+    let code_height = ctx.height(CODE_HINT, hint_style, CODE_WIDTH);
+    let text_height = ctx.height(TEXT_HINT, hint_style, text_hint_width);
+    ctx.text(CODE_HINT, Rect::new(PAD, y, CODE_WIDTH, code_height), hint_style, FAINT);
+    ctx.text(TEXT_HINT, Rect::new(text_left, y, text_hint_width, text_height), hint_style, FAINT);
+    y += code_height.max(text_height);
 
     if d.too_long {
         y += 8.0;

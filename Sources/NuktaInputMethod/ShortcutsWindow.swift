@@ -103,13 +103,21 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let row = NSStackView(views: [codeBox, textBox, buttonHolder])
         row.spacing = 8
         row.alignment = .centerY
+        // What each box takes, under it. The same on Windows and Linux.
+        let codeHint = Theme.wrapping("শুধু ইংরেজি অক্ষর", Fonts.ui(12), Theme.faint, width: Self.codeWidth)
+        let textHint = Theme.wrapping("বাংলা লিখতে কিবোর্ড নুকতায় বদলাতে হতে পারে। ইংরেজিতে লিখলেও বাংলা হয়ে যাবে।",
+                                      Fonts.ui(12), Theme.faint, width: Self.inner - Self.codeWidth - 8)
+        let hints = NSStackView(views: [codeHint, textHint])
+        hints.spacing = 8
+        hints.alignment = .top
         listHolder.translatesAutoresizingMaskIntoConstraints = false
         let foot = Theme.wrapping("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", Fonts.ui(12), Theme.faint, width: Self.inner,
                                   alignment: .center)
 
-        let stack = Theme.vstack([title, lead, row, errorLabel, preview, warningLabel, listHolder, foot], spacing: 14)
+        let stack = Theme.vstack([title, lead, row, hints, errorLabel, preview, warningLabel, listHolder, foot], spacing: 14)
         stack.setCustomSpacing(4, after: title)
         stack.setCustomSpacing(6, after: row)
+        stack.setCustomSpacing(6, after: hints)
         stack.setCustomSpacing(6, after: errorLabel)
         stack.edgeInsets = NSEdgeInsets(top: 16, left: Self.pad, bottom: 18, right: Self.pad)
         window.contentView = Theme.content(stack, width: Self.width)

@@ -62,6 +62,9 @@ CODE_BOX_LIMIT = 40
 # Shown when a space, digit or sign typed in the code box is dropped. A code can't have a space: in
 # phonetic typing Space ends the word, so `suvo kemo` would never be one code.
 LETTERS_ONLY = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।"
+# Under the code box and the text box: what each takes. The same on Windows and macOS.
+CODE_HINT = "শুধু ইংরেজি অক্ষর"
+TEXT_HINT = "বাংলা লিখতে কিবোর্ড নুকতায় বদলাতে হতে পারে। ইংরেজিতে লিখলেও বাংলা হয়ে যাবে।"
 
 
 def _code_letters(text):
@@ -121,7 +124,23 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         row.pack_start(self.code, False, False, 0)
         row.pack_start(self.text, True, True, 0)
         row.pack_start(self.button, False, False, 0)
-        box.pack_start(row, False, False, 0)
+        inputs = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        inputs.pack_start(row, False, False, 0)
+        box.pack_start(inputs, False, False, 0)
+
+        # What each box takes, under it. The same on Windows and macOS.
+        hints = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        code_hint = _label(CODE_HINT, "faint", wrap=True)
+        text_hint = _label(TEXT_HINT, "faint", wrap=True)
+        text_hint.set_hexpand(True)
+        # The code's hint as wide as the code box, so the text's starts under the text box.
+        widths = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        widths.add_widget(self.code)
+        widths.add_widget(code_hint)
+        hints.pack_start(code_hint, False, False, 0)
+        hints.pack_start(text_hint, True, True, 0)
+        box.pack_start(hints, False, False, 0)
+        box.child_set_property(row, "padding", 0)
 
         # A code over 12 letters: the box goes red, with this under it, and it isn't saved.
         self.too_long = _label(TOO_LONG, "error")

@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Gdi::{
     CLEARTYPE_QUALITY, HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{EM_LIMITTEXT, EM_SETCUEBANNER, EM_SETSEL};
+use windows::Win32::UI::Controls::{EM_GETSEL, EM_LIMITTEXT, EM_SETCUEBANNER, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetWindowTextLengthW, GetWindowTextW, SendMessageW, SetWindowPos, SetWindowTextW,
@@ -46,6 +46,9 @@ const ERROR_TEXT: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xFF6B6B, 
 /// The code box takes more than a code may have, so a long one shows the red error instead of
 /// the keys just stopping.
 const CODE_BOX_LIMIT: usize = 40;
+/// Shown when a space, digit or sign typed in the code box is dropped. A code can't have a space:
+/// in phonetic typing Space ends the word, so `suvo kemo` would never be one code.
+const LETTERS_ONLY: &str = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।";
 
 const X: Icon = Icon { view: 24.0, paths: &["M18 6 6 18", "m6 6 12 12"] };
 
@@ -329,10 +332,29 @@ fn warning_dropped() -> bool {
 fn code_changed() {
     let Some(code) = with_app(|app| app.dialog.as_ref().map(|d| d.code)).flatten() else { return };
     let typed = window_text(code);
-    let kept: String = typed.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect();
+    let letters = |text: &str| -> String { text.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect() };
+    let kept = letters(&typed);
     if kept != typed {
+        // The caret stays where the dropped key was typed (a space mid-code used to send it to
+        // the end). EM_GETSEL's high word is the selection's end, in UTF-16 units.
+        let end = unsafe { SendMessageW(code, EM_GETSEL, None, None) }.0 as usize >> 16 & 0xFFFF;
+        let before: String = String::from_utf16_lossy(&typed.encode_utf16().take(end).collect::<Vec<_>>());
+        let caret = letters(&before).len();
         // Comes back here through EN_CHANGE.
-        return set_text(code, &kept);
+        set_text(code, &kept);
+        unsafe { SendMessageW(code, EM_SETSEL, Some(WPARAM(caret)), Some(LPARAM(caret as isize))) };
+        // A space, digit or sign was dropped (not just a capital lowered): say why. The next key
+        // takes the message away.
+        if kept.chars().count() != typed.chars().count() {
+            with_app(|app| {
+                if let Some(d) = app.dialog.as_mut() {
+                    d.warning = Some(LETTERS_ONLY.to_owned());
+                    d.pending = None;
+                }
+            });
+            refresh();
+        }
+        return;
     }
     with_app(|app| {
         if let Some(d) = app.dialog.as_mut() {

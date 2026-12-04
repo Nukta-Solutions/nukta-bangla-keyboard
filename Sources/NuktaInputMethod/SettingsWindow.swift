@@ -20,6 +20,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private static let width: CGFloat = 860
     private static let pad: CGFloat = 24
     private static let gap: CGFloat = 16
+    /// The window is at most this tall; the rest scrolls (Windows' `SETTINGS_MAX_HEIGHT`).
+    private static let maxHeight: CGFloat = 640
     /// The layout switch and what is under it, at the head's right.
     private static let switchWidth: CGFloat = 360
 
@@ -94,12 +96,26 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         stack.setCustomSpacing(20, after: stack.arrangedSubviews[0])
         stack.edgeInsets = NSEdgeInsets(top: 16, left: Self.pad, bottom: 18, right: Self.pad)
 
+        // At most `maxHeight` tall (less on a short screen), as on Windows; the rest scrolls, and a
+        // change keeps the place it was scrolled to.
         let content = Theme.content(stack, width: Self.width)
+        let natural = content.fittingSize
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let view = min(natural.height, Self.maxHeight, max(240, screen - 60))
+        let previous = (window.contentView as? NSScrollView)?.contentView.bounds.origin.y ?? 0
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = natural.height > view
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = FlippedView(content)
+
         let old = window.frame
-        window.contentView = content
-        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize)).size
+        window.contentView = scroll
+        let size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: natural.width, height: view)).size
         window.setFrame(NSRect(x: old.minX, y: old.maxY - size.height, width: size.width, height: size.height),
                         display: true)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(previous, max(0, natural.height - view))))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// The head: the logo, name and version on the left; the layout switch on the right, with the

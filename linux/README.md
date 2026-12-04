@@ -138,7 +138,7 @@ changes, so an edit takes effect on the next focus change (click into another wi
   "emoji": true,
   "englishWord": true,
   "colonIsBisarga": false,
-  "popupDirection": "vertical"
+  "popupDirection": "horizontal"
 }
 ```
 
@@ -149,7 +149,7 @@ changes, so an edit takes effect on the next focus change (click into another wi
 | `emoji` | `true` (default), `false` | Emoji among the suggestions (`hasi` → 😄). Space never commits one unless you select it |
 | `englishWord` | `true` (default), `false` | The typed roman word itself as a candidate |
 | `colonIsBisarga` | `false` (default), `true` | `:` types a colon, or ঃ as in Avro. With a colon, ঃ words still come from the list (`dukho` → দুঃখ) |
-| `popupDirection` | `vertical` (default), `horizontal` | The suggestion list as a column or a row; a row also lets ← → move the selection |
+| `popupDirection` | `horizontal` (default), `vertical` | The suggestion list as a column or a row; a row also lets ← → move the selection |
 | `autoUpdateCheck` | `true` (default), `false` | Look for a new version once a day (below). Also switched from the layout menu |
 | `sendUsageStats` | `true` (default), `false` | ব্যবহারের ডাটা পাঠান: anonymous usage counts and crash reports ([docs/usage-stats-plan.md](../docs/usage-stats-plan.md)). Also switched from the layout menu |
 

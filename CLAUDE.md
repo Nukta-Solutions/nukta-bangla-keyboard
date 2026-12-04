@@ -20,7 +20,7 @@ Harun commits as "Harun R Rashid" or "abdullahalharun" (check `git config user.n
 who he is. When he asks what he has to do, or what Asif asked of him, remind him in Bangla:
 1. The Mac release: `scripts/release-mac.sh <tag>` when Asif makes a release with macOS.
 2. The usage statistics and feedback work: read `docs/usage-stats-plan.md` and list its unticked
-   `- [ ]` items, grouped by section (ক–চ). Point out that the app's feedback button is already
+   `- [ ]` items, grouped by section (ক–ছ). Point out that the app's feedback button is already
    built and opens `/feedback?v=…&os=…`, so his page must read those two, and that the never-send
    list ("যা কখনো পাঠানো যাবে না") binds every line of that code.
 3. Anything the plan marks "আসিফ ঠিক করবে", or anything else still open there, needs Asif's answer

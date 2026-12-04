@@ -22,7 +22,7 @@ fn defaults_without_a_file() {
     assert!(settings.autocorrect() && settings.emoji() && settings.english_word());
     assert!(!settings.colon_is_bisarga());
     assert_eq!(settings.popup_position(), PopupPosition::Below);
-    assert_eq!(settings.popup_direction(), PopupDirection::Vertical);
+    assert_eq!(settings.popup_direction(), PopupDirection::Horizontal);
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn reads_the_shared_keys_and_ignores_bad_values() {
     fs::write(
         directory.join("settings.json"),
         r#"{"layout": "phonetic", "typingMode": "smart", "emoji": false, "autocorrect": "no",
-            "popupDirection": "horizontal", "popupPosition": "sideways"}"#,
+            "popupDirection": "vertical", "popupPosition": "sideways"}"#,
     )
     .unwrap();
     let settings = Settings::new(&directory);
@@ -39,7 +39,7 @@ fn reads_the_shared_keys_and_ignores_bad_values() {
     assert_eq!(settings.typing_mode(), TypingMode::Smart);
     assert!(!settings.emoji());
     assert!(settings.autocorrect());
-    assert_eq!(settings.popup_direction(), PopupDirection::Horizontal);
+    assert_eq!(settings.popup_direction(), PopupDirection::Vertical);
     assert_eq!(settings.popup_position(), PopupPosition::Below);
 }
 

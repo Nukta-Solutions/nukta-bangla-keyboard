@@ -57,8 +57,8 @@ pub enum PopupPosition {
 /// How the suggestions are laid out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PopupDirection {
-    #[default]
     Vertical,
+    #[default]
     Horizontal,
 }
 
@@ -156,8 +156,8 @@ impl Settings {
 
     pub fn popup_direction(&self) -> PopupDirection {
         match self.string("popupDirection") {
-            Some("horizontal") => PopupDirection::Horizontal,
-            _ => PopupDirection::Vertical,
+            Some("vertical") => PopupDirection::Vertical,
+            _ => PopupDirection::Horizontal,
         }
     }
 

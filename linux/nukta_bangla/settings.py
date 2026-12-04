@@ -23,7 +23,7 @@ DEFAULTS = {
     "emoji": True,
     "englishWord": True,
     "colonIsBisarga": False,
-    "popupDirection": "vertical",       # vertical | horizontal (the suggestion list)
+    "popupDirection": "horizontal",     # horizontal | vertical (the suggestion list)
     "autoUpdateCheck": True,            # look for a new version once a day (updates.py)
     "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: usage counts, crash reports
 }

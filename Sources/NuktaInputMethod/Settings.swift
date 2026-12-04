@@ -57,7 +57,7 @@ enum Settings {
     }
 
     static var popupDirection: PopupDirection {
-        get { value("popupDirection", default: .vertical) }
+        get { value("popupDirection", default: .horizontal) }
         set { set("popupDirection", newValue.rawValue) }
     }
 

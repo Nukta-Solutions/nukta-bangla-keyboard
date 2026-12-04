@@ -59,6 +59,14 @@ TOO_LONG = "কোড ১২ অক্ষরের মধ্যে রাখু�
 #: The code box takes more than a code may have, so a long one shows the red error instead of the
 #: keys just stopping.
 CODE_BOX_LIMIT = 40
+# Shown when a space, digit or sign typed in the code box is dropped. A code can't have a space: in
+# phonetic typing Space ends the word, so `suvo kemo` would never be one code.
+LETTERS_ONLY = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।"
+
+
+def _code_letters(text):
+    """What the code box keeps: English letters, lowercase (pasted text too)."""
+    return "".join(c.lower() for c in text if c.isascii() and c.isalpha())
 
 
 def _label(text, *classes, wrap=False):
@@ -194,10 +202,10 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
 
     def _code_changed(self, entry):
         typed = entry.get_text()
-        kept = "".join(c.lower() for c in typed if c.isascii() and c.isalpha())
+        kept = _code_letters(typed)
         if kept != typed:
             # Comes back here through "changed".
-            GLib.idle_add(self._set_code, kept)
+            GLib.idle_add(self._drop_non_letters)
             return
         long_code = len(kept) > store.MAX_CODE
         self.too_long.set_visible(long_code)
@@ -207,9 +215,18 @@ class ShortcutsDialog(Gtk.Window if Gtk else object):
         self._reset()
         self._fill()
 
-    def _set_code(self, text):
-        self.code.set_text(text)
-        self.code.set_position(-1)
+    def _drop_non_letters(self):
+        """Keeps only the English letters, the caret where the dropped key was typed (a space
+        mid-code used to send it to the end). Run once GTK has moved the caret past the key."""
+        typed = self.code.get_text()
+        caret = self.code.get_position()
+        kept = _code_letters(typed)
+        self.code.set_text(kept)
+        self.code.set_position(len(_code_letters(typed[:caret])))
+        # A space, digit or sign was dropped (not just a capital lowered): say why. The next key
+        # takes the message away.
+        if len(kept) != len(typed):
+            self._warn(LETTERS_ONLY)
         return False
 
     def _text_changed(self, _entry):

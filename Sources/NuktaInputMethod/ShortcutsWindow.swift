@@ -28,6 +28,9 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// The box takes more than a code may have, so a long one shows the red error instead of the
     /// keys just stopping.
     private static let codeBoxLimit = 40
+    /// Shown when a space, digit or sign typed in the code box is dropped. A code can't have a
+    /// space: in phonetic typing Space ends the word, so `suvo kemo` would never be one code.
+    private static let lettersOnly = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।"
 
     private static let width: CGFloat = 460
     private static let pad: CGFloat = 24
@@ -246,8 +249,20 @@ final class ShortcutsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             // Only English letters stay (pasted text too). Nothing is composed in this box, so the
             // whole state can be shown again.
             let typed = codeField.stringValue
-            let kept = String(typed.filter { $0.isASCII && $0.isLetter }.lowercased().prefix(Self.codeBoxLimit))
-            if kept != typed { codeField.stringValue = kept }
+            let letters = { (text: Substring) in text.filter { $0.isASCII && $0.isLetter }.lowercased() }
+            let kept = String(letters(typed[...]).prefix(Self.codeBoxLimit))
+            if kept != typed {
+                // The caret stays where the dropped key was typed (a space mid-code used to leave it
+                // one letter further on).
+                let caret = codeField.currentEditor()?.selectedRange.location ?? typed.utf16.count
+                let before = typed.utf16.count >= caret ? typed[..<String.Index(utf16Offset: caret, in: typed)] : typed[...]
+                codeField.stringValue = kept
+                let location = min(letters(before).utf16.count, kept.utf16.count)
+                codeField.currentEditor()?.selectedRange = NSRange(location: location, length: 0)
+                // A space, digit or sign was dropped (not just a capital lowered): say why. The
+                // next key takes the message away.
+                if letters(typed[...]).count != typed.count { warning = Self.lettersOnly }
+            }
             tooLong = kept.count > Shortcuts.maxCode
             editing = store.all.contains { $0.code == kept } ? kept : nil
             update()
@@ -414,8 +429,8 @@ private final class ShortcutRow: HoverView {
     }
 }
 
-/// A scroll view's document: its content from the top down.
-private final class FlippedView: NSView {
+/// A scroll view's document: its content from the top down (also the settings window's).
+final class FlippedView: NSView {
     init(_ content: NSView) {
         super.init(frame: .zero)
         content.translatesAutoresizingMaskIntoConstraints = false

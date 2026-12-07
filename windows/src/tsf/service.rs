@@ -39,7 +39,7 @@ use super::{edit, guard, register, DllRef, GUID_DISPLAY_ATTRIBUTE};
 use crate::bijoy::{self, Engine};
 use crate::phonetic::{self, PhoneticComposer};
 use crate::settings::{Layout, PopupDirection, Settings};
-use crate::win;
+use crate::{usage, win};
 
 #[implement(ITfTextInputProcessorEx, ITfThreadMgrEventSink, ITfKeyEventSink, ITfCompositionSink, ITfDisplayAttributeProvider)]
 pub(super) struct TextService {
@@ -236,10 +236,30 @@ impl TextService_Impl {
             return Ok(false);
         }
 
+        self.count_key(layout);
         Ok(match layout {
             Layout::Bijoy => self.handle_bijoy(context, event),
             Layout::Phonetic => self.handle_phonetic(context, event),
         })
+    }
+
+    /// Usage statistics: one more key typed with `layout`, while ব্যবহারের ডাটা পাঠান is on. Only
+    /// the count; never which key.
+    fn count_key(&self, layout: Layout) {
+        let state = self.state.borrow();
+        let Some(settings) = state.settings.as_ref().filter(|s| s.send_usage_stats()) else { return };
+        if let Some(directory) = settings.path().parent() {
+            usage::count_key(directory, layout);
+        }
+    }
+
+    /// Adds this app's key counts to the shared file (or drops them, if the setting is now off).
+    fn flush_usage(&self) {
+        let state = self.state.borrow();
+        let Some(settings) = state.settings.as_ref() else { return };
+        if let Some(directory) = settings.path().parent() {
+            usage::flush(directory, settings.send_usage_stats());
+        }
     }
 
     /// True if the key was used up; false if the app should have it (after the finished syllable).
@@ -667,6 +687,7 @@ impl TextService_Impl {
     }
 
     fn deactivate(&self) {
+        self.flush_usage();
         self.hide_candidates();
         let (thread_mgr, client, cookie, key_sink, candidates) = {
             let mut state = self.state.borrow_mut();
@@ -701,6 +722,7 @@ impl TextService_Impl {
         // A riti failure is retried in each new place, not given up on for good.
         PHONETIC_FAILED.with(|failed| failed.set(false));
         self.refresh_settings();
+        self.flush_usage();
         self.follow_layout_setting(None);
         with_existing_composer(|c| c.reload_if_learned_elsewhere());
     }

@@ -171,8 +171,8 @@ impl Settings {
         self.flag("autoUpdateCheck", true)
     }
 
-    /// ব্যবহারের ডাটা পাঠান: the anonymous usage statistics and crash reports
-    /// (docs/usage-stats-plan.md). On unless turned off (Asif, 2026-12-01). Nothing reads it yet.
+    /// ব্যবহারের ডাটা পাঠান: the anonymous usage statistics (`crate::usage`) and, later, crash reports
+    /// (docs/usage-stats-plan.md). On unless turned off (Asif, 2026-12-01).
     pub fn send_usage_stats(&self) -> bool {
         self.flag("sendUsageStats", true)
     }

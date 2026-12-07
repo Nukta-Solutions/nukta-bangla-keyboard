@@ -1279,21 +1279,18 @@ mod app {
             ctx.button(button, label, Action::Feedback, true);
             let y = divider(ctx, inner, inner_width, y + row + 12.0);
 
-            // ব্যবহারের ডাটা পাঠান, with the privacy policy as an underlined link after its line (on
-            // a line of its own when the two don't fit together).
+            // ব্যবহারের ডাটা পাঠান, what it sends (crate::usage), and the privacy policy as an
+            // underlined link on a line of its own.
             let text_width = inner_width - 56.0;
             ctx.text("ব্যবহারের ডাটা পাঠান", Rect::new(inner, y, text_width, 22.0), Style::new(14.0), INK);
-            let detail = "কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে।";
+            let detail = "দিনে একবার শুধু ভার্সন, Windows-এর ভার্সন, লেআউট আর কতবার কী চাপা হয়েছে তার সংখ্যা যায়। কী লেখা হলো, তা কখনো যায় না।";
             let link = "প্রাইভেসি পলিসি";
             let line = Style::new(12.5);
-            let detail_width = ctx.gfx.text_width(detail, line);
+            let detail_style = line.wrap();
+            let detail_height = ctx.height(detail, detail_style, text_width);
             let link_width = ctx.gfx.text_width(link, line) + 2.0;
-            ctx.text(detail, Rect::new(inner, y + 22.0, text_width, 20.0), line, DIM);
-            let (link_x, link_y) = if detail_width + 6.0 + link_width <= text_width {
-                (inner + detail_width + 6.0, y + 22.0)
-            } else {
-                (inner, y + 42.0)
-            };
+            ctx.text(detail, Rect::new(inner, y + 22.0, text_width, detail_height), detail_style, DIM);
+            let (link_x, link_y) = (inner, y + 24.0 + detail_height);
             let link_rect = Rect::new(link_x, link_y, link_width, 20.0);
             let hovered = ctx.hit(link_rect, Action::Privacy);
             ctx.text(link, link_rect, line, INK);
@@ -1304,8 +1301,8 @@ mod app {
         })
     }
 
-    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link:
-    /// the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ).
+    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link
+    /// (docs/usage-stats-plan.md, ঙ).
     fn feedback_url() -> String {
         format!("https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?v={}&os=windows", update::CURRENT)
     }

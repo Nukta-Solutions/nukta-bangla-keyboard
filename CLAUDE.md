@@ -9,7 +9,7 @@
 - Asif also gave Harun one coding task (2026-11-23, feedback added 2026-11-30): usage statistics,
   crash reports and the feedback form's website page and server (Asif built the app's feedback
   button himself on 2026-12-01), all in
-  `docs/usage-stats-plan.md`. That doc is his task list: each `- [ ]` is still to do.
+  `docs/usage-stats-plan.md` in the nukta-bangla-stats repo. That doc is his task list: each `- [ ]` is still to do.
 - Asif also gave Harun testing for 1.0.6 (2026-12-01): the whole Linux part of the 1.0.6 test list
   (https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC, items 33–41, 44, 47), the extra-g fix on
   every platform (items 45–47), and item 21 (Windows on a PC without the Visual C++ runtime, his
@@ -19,7 +19,7 @@
 Harun commits as "Harun R Rashid" or "abdullahalharun" (check `git config user.name`), or he says
 who he is. When he asks what he has to do, or what Asif asked of him, remind him in Bangla:
 1. The Mac release: `scripts/release-mac.sh <tag>` when Asif makes a release with macOS.
-2. The usage statistics and feedback work: read `docs/usage-stats-plan.md` and list its unticked
+2. The usage statistics and feedback work: read `docs/usage-stats-plan.md` in the nukta-bangla-stats repo and list its unticked
    `- [ ]` items, grouped by section (ক–ছ). Point out that the app's feedback button is already
    built and opens `/feedback?v=…&os=…`, so his page must read those two, and that the never-send
    list ("যা কখনো পাঠানো যাবে না") binds every line of that code.

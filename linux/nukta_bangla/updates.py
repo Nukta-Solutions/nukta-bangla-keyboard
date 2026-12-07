@@ -57,7 +57,7 @@ def current():
 
 def feedback_url():
     """The website's feedback form, told this keyboard's version and system. Nothing else goes in
-    the link: the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ)."""
+    the link (docs/usage-stats-plan.md, ঙ)."""
     return f"{WEBSITE}/feedback?v={current()}&os=linux"
 
 
@@ -259,7 +259,10 @@ _checking = threading.Lock()
 def check_if_due():
     """A layout got the focus: asks GitHub in the background if a day has passed since it last
     answered, or else shows what an earlier check found. Nothing at all while update checks are
-    off, and never more than one request at a time."""
+    off, and never more than one request at a time. The day's usage ping goes from here too, update
+    checks on or not (usage.py)."""
+    from . import usage
+    usage.counter.ping_if_due()
     if not Settings().auto_update_check:
         return
     if not State().check_due(time.time()):

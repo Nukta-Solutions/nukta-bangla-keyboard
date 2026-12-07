@@ -15,7 +15,7 @@ import gi
 gi.require_version("IBus", "1.0")
 from gi.repository import IBus  # noqa: E402
 
-from . import ibus_engine, updates  # noqa: E402
+from . import ibus_engine, updates, usage  # noqa: E402
 from .phonetic import Key, PhoneticComposer  # noqa: E402
 from .riti import RitiUnavailable  # noqa: E402
 from .settings import Settings, data_directory  # noqa: E402
@@ -125,6 +125,8 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
         out = composer.handle(key)
         self._apply(out)
+        if out.handled:
+            usage.counter.count("phonetic")
         return out.handled
 
     @classmethod
@@ -210,6 +212,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         session.composer.reload_if_learned_elsewhere()
         self._clear()
         self.register_properties(self.layout_properties())
+        usage.counter.focus_in("phonetic")
         updates.check_if_due()
 
     def do_focus_in_id(self, object_path, client):  # ibus 1.5.27+
@@ -221,9 +224,10 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
     def do_focus_out(self):
         self._flush()
+        usage.counter.flush()
 
     def do_focus_out_id(self, object_path):  # ibus 1.5.27+
-        self._flush()
+        self.do_focus_out()
 
     def do_reset(self):
         session = PhoneticSession.shared()

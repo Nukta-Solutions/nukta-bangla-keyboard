@@ -14,6 +14,8 @@ public final class PhoneticComposer {
         case enter, escape, space
         case tab(backward: Bool)
         case up, down, left, right
+        /// ⇧⌦: forget the selected word, if it is one the keyboard learned.
+        case forgetWord
     }
 
     /// What one key does to the app's text.
@@ -54,6 +56,14 @@ public final class PhoneticComposer {
     private let picks: PickMemory
     /// The user's shortcuts (`asw` → আসসালামু আলাইকুম), from the shared engine in riti-bridge.
     private let shortcuts: Shortcuts
+    /// New words and word pairs the keyboard learns (riti-bridge/src/learning.rs).
+    private let learning: Learning
+    /// Learned words offered for what is typed, as they are in `candidates`.
+    private var completions: [String] = []
+    /// The word committed before the one being typed, when only a space came between them.
+    private var previous: String?
+    /// The word just committed: it becomes `previous` if a space follows.
+    private var justCommitted: String?
 
     /// The word when riti gives no list (phonetic-only mode, a lone punctuation mark).
     private var lonely = ""
@@ -70,6 +80,8 @@ public final class PhoneticComposer {
     private var literal = ""
     /// The user moved the selection since the last key that went to riti.
     private var selectionMoved = false
+    /// riti's file of learned picks as of our contexts' creation or our own last write to it.
+    private var selectionStamp: [FileAttributeKey: Any]?
 
     /// Keys riti handles as punctuation: typed after the user moved the selection, riti keeps the
     /// selection instead of picking its own default (riti-bridge/riti/src/phonetic/method.rs).
@@ -82,7 +94,28 @@ public final class PhoneticComposer {
         self.directory = directory
         picks = PickMemory(directory: directory)
         shortcuts = Shortcuts(directory: directory)
+        learning = Learning(directory: directory)
         (riti, literalRiti) = Self.makeContexts(options: options, directory: directory)
+        selectionStamp = selectionModified()
+    }
+
+    /// riti's learned picks were rewritten elsewhere (the settings forgot everything, or imported
+    /// a file): riti is made again, so it learns on top of them rather than writing its old copy
+    /// back. Only between words; the input controller calls it when a client becomes active.
+    public func reloadIfLearnedElsewhere() {
+        guard !isComposing, !Self.sameStamp(selectionModified(), selectionStamp) else { return }
+        literalRiti = nil
+        (riti, literalRiti) = Self.makeContexts(options: options, directory: directory)
+        selectionStamp = selectionModified()
+    }
+
+    private func selectionModified() -> [FileAttributeKey: Any]? {
+        try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(RitiContext.userFiles[0]).path)
+    }
+
+    private static func sameStamp(_ a: [FileAttributeKey: Any]?, _ b: [FileAttributeKey: Any]?) -> Bool {
+        (a?[.modificationDate] as? Date) == (b?[.modificationDate] as? Date)
+            && (a?[.size] as? NSNumber) == (b?[.size] as? NSNumber)
     }
 
     /// A change to the mode, autocorrect or the English word rebuilds riti and drops the word in
@@ -94,11 +127,39 @@ public final class PhoneticComposer {
             discard()
             literalRiti = nil
             (riti, literalRiti) = Self.makeContexts(options: newOptions, directory: directory)
+            selectionStamp = selectionModified()
         }
         options = newOptions
     }
 
     public func handle(_ key: Key) -> Output {
+        // Moving in the list (or Esc) while a word is typed stays within that word: the word before
+        // it is still the previous one (বই, ↓ to পড়ি: the pick belongs after বই).
+        let withinWord: Bool
+        switch key {
+        case .up, .down, .tab, .escape: withinWord = isComposing
+        case .left, .right: withinWord = isComposing && horizontalNavigation
+        default: withinWord = false
+        }
+        let out = handleKey(key)
+        // Only a space keeps the last word as the one before the next; any other key that isn't
+        // typing (Return, arrows, Esc…) starts afresh, after the word it committed has been learned.
+        switch key {
+        case .space:
+            previous = justCommitted
+            justCommitted = nil
+        case .character, .backspace, .forgetWord:
+            break
+        case _ where withinWord:
+            break
+        default:
+            previous = nil
+            justCommitted = nil
+        }
+        return out
+    }
+
+    private func handleKey(_ key: Key) -> Output {
         switch key {
         case .character(let character, let shift):
             return type(character, shift: shift)
@@ -113,8 +174,11 @@ public final class PhoneticComposer {
             return Output()
         case .space:
             guard isComposing else { return Output(handled: false) }
+            // The space goes in with the word, not to the app as a key: an app that takes the
+            // commit late (LibreOffice) would otherwise put the space inside the marked text,
+            // where the word then replaces it.
             var out = commit()
-            out.handled = false
+            out.insert += " "
             return out
         case .tab(let backward):
             return moveSelection(by: backward ? -1 : 1)
@@ -125,6 +189,10 @@ public final class PhoneticComposer {
         case .left, .right:
             if horizontalNavigation { return moveSelection(by: key == .left ? -1 : 1) }
             return commitAndPass()
+        case .forgetWord:
+            guard isComposing else { return Output(handled: false) }
+            forgetSelected()
+            return Output(marked: marked)
         }
     }
 
@@ -145,14 +213,25 @@ public final class PhoneticComposer {
             return isComposing ? Output(marked: marked) : Output()
         }
         let text = candidates[index]
-        // A shortcut is the user's own: nothing to remember about it.
-        if options.mode == .phoneticFirst, let literalIndex, index != shortcutIndex {
-            if index == literalIndex || PickMemory.trim(text) == PickMemory.trim(literal) {
-                picks.forget(auxiliary)
+        let isShortcut = index == shortcutIndex
+        let isLiteral = !literal.isEmpty && (index == literalIndex || PickMemory.trim(text) == PickMemory.trim(literal))
+        let before = previous
+        previous = nil
+        // A shortcut is the user's own: nothing to remember or learn about it. A pick belongs to the
+        // word before it (none at the start of a line): পড়ি after বই, not after কাপড়.
+        if options.mode == .phoneticFirst, literalIndex != nil, !isShortcut {
+            if isLiteral {
+                picks.forget(auxiliary, after: before)
             } else if !Self.containsEmoji(text) {
-                picks.remember(text, for: auxiliary)
+                picks.remember(text, for: auxiliary, after: before)
             }
         }
+        if !isShortcut {
+            learning.committed(typed: auxiliary, word: text, literal: isLiteral, previous: options.wordPairs ? before : nil)
+        }
+        // A word with punctuation after it ends a phrase: it is no one's previous word.
+        let word = PickMemory.trim(text)
+        justCommitted = !isShortcut && word == text ? word : nil
         endWord(learning: options.mode == .smart ? ritiIndices[index] : nil)
         return Output(insert: text)
     }
@@ -296,6 +375,7 @@ public final class PhoneticComposer {
         candidates = items.map(\.text)
         ritiIndices = items.map { $0.riti }
         shortcutIndex = nil
+        completions = []
         guard !candidates.isEmpty else {
             selectedIndex = 0
             return
@@ -307,7 +387,7 @@ public final class PhoneticComposer {
             selection = ritiDefault
         } else if let literalIndex {
             selection = literalIndex
-            if let pick = picks.pick(for: auxiliary),
+            if let pick = picks.pick(for: auxiliary, after: previous),
                let picked = candidates.firstIndex(where: { PickMemory.trim($0) == pick }) {
                 selection = picked
             }
@@ -321,7 +401,65 @@ public final class PhoneticComposer {
             selection = plain
         }
         selectedIndex = selection
+        addCompletions()
+        addCorrections(keptSelection: keptSelection)
         addShortcut(keptSelection: keptSelection)
+    }
+
+    /// When what is typed spells no dictionary word, the words one slip of the fingers away
+    /// (`bnagla` → বাংলা) come after the learned completions; what Space commits doesn't change,
+    /// except that phonetic-first selects a correction picked here before.
+    private func addCorrections(keptSelection: Bool) {
+        guard options.mode != .phoneticOnly else { return }
+        let found = Learning.corrections(for: auxiliary)
+        guard !found.isEmpty else { return }
+        let (before, after) = PickMemory.affixes(candidates[0])
+        var at = 1 + completions.count
+        for word in found where !candidates.contains(where: { PickMemory.trim($0) == word }) {
+            at = min(at, candidates.count)
+            candidates.insert(before + word + after, at: at)
+            ritiIndices.insert(nil, at: at)
+            if let index = literalIndex, index >= at { literalIndex = index + 1 }
+            if selectedIndex >= at { selectedIndex += 1 }
+            at += 1
+        }
+        if options.mode == .phoneticFirst, !keptSelection, selectedIndex == literalIndex,
+           let pick = picks.pick(for: auxiliary, after: previous),
+           let picked = candidates.firstIndex(where: { PickMemory.trim($0) == pick }) {
+            selectedIndex = picked
+        }
+    }
+
+    /// Learned words that what is typed begins (`raf` → রাফসান) come second, after the word Space
+    /// would have committed anyway, which stays selected.
+    private func addCompletions() {
+        completions = []
+        let (before, after) = PickMemory.affixes(candidates[0])
+        var at = 1
+        for word in learning.completions(for: auxiliary) where !candidates.contains(where: { PickMemory.trim($0) == word }) {
+            let text = before + word + after
+            candidates.insert(text, at: at)
+            ritiIndices.insert(nil, at: at)
+            if let index = literalIndex, index >= at { literalIndex = index + 1 }
+            if selectedIndex >= at { selectedIndex += 1 }
+            completions.append(text)
+            at += 1
+        }
+    }
+
+    /// ⇧⌦: forgets the selected word if the keyboard learned it. Offered only because it was
+    /// learned (a completion), it leaves the list; typed as it transliterates, it stays there.
+    private func forgetSelected() {
+        guard candidates.indices.contains(selectedIndex) else { return }
+        let text = candidates[selectedIndex]
+        guard learning.forget(PickMemory.trim(text)), let position = completions.firstIndex(of: text) else { return }
+        completions.remove(at: position)
+        let index = selectedIndex
+        candidates.remove(at: index)
+        ritiIndices.remove(at: index)
+        if let literal = literalIndex, literal > index { literalIndex = literal - 1 }
+        if let shortcut = shortcutIndex, shortcut > index { shortcutIndex = shortcut - 1 }
+        selectedIndex = min(literalIndex ?? shortcutIndex ?? 0, max(candidates.count - 1, 0))
     }
 
     /// The user's shortcut for what was typed, if any, goes first and is selected; what was first
@@ -342,6 +480,7 @@ public final class PhoneticComposer {
         candidates = []
         ritiIndices = []
         shortcutIndex = nil
+        completions = []
         literalIndex = nil
         selectedIndex = 0
     }
@@ -351,6 +490,8 @@ public final class PhoneticComposer {
     private func endWord(learning ritiIndex: Int?) {
         if let ritiIndex {
             riti.committed(index: ritiIndex)
+            // riti may have rewritten its file of learned picks: that is our own change.
+            selectionStamp = selectionModified()
         } else {
             riti.finish()
         }

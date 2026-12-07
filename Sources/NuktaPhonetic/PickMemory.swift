@@ -1,11 +1,13 @@
 import Foundation
+import CRiti
 
 /// Phonetic-first's memory: for a typed word, the list entry the user picked instead of the plain
 /// transliteration, so it is selected next time.
 ///
-/// Kept apart from riti's own learning (smart mode), which works on riti's ranking rather than on
-/// the transliteration. Stored as a JSON object, typed word → picked word, in
-/// `phonetic-first-picks.json`; installed copies already have that file, so its name and format stay.
+/// It lives in the shared engine now (`riti-bridge/src/picks.rs`), the same code as Windows and
+/// Linux, with the same file and format as before (`phonetic-first-picks.json`), so what installed
+/// copies learned carries over. It reads the file again when it has been written elsewhere (the
+/// settings forgetting everything, an import).
 final class PickMemory {
     static let fileName = "phonetic-first-picks.json"
 
@@ -13,35 +15,45 @@ final class PickMemory {
     /// riti's `META` (riti-bridge/riti/src/utility.rs), plus the quotes its smart quoting writes.
     private static let punctuation = CharacterSet(charactersIn: "-]~!@#%&*()_=+[{}'\";<>/?|.,।“”‘’")
 
-    private let file: URL
-    private var picks: [String: String]
-    /// Writes run in order, off the typing path.
-    private let queue = DispatchQueue(label: "com.nuktasolutions.NuktaBangla.picks", qos: .utility)
+    private let handle: OpaquePointer?
 
-    /// A missing or unreadable file is an empty memory.
     init(directory: URL) {
-        file = directory.appendingPathComponent(Self.fileName)
-        picks = (try? Data(contentsOf: file))
-            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
+        handle = directory.path.withCString { nukta_picks_new($0) }
     }
 
-    /// The remembered pick for `typed` (roman, as typed), trimmed of punctuation.
-    func pick(for typed: String) -> String? {
-        let key = Self.trim(typed)
-        return key.isEmpty ? nil : picks[key]
+    deinit {
+        nukta_picks_free(handle)
     }
 
-    func remember(_ picked: String, for typed: String) {
-        let key = Self.trim(typed), value = Self.trim(picked)
-        guard !key.isEmpty, !value.isEmpty, picks[key] != value else { return }
-        picks[key] = value
-        save()
+    /// The remembered pick for `typed` (roman, as typed) after `previous`, trimmed of punctuation.
+    /// A pick belongs to the word typed before it (nil at the start of a line): পড়ি picked for
+    /// `pori` after বই comes back after বই only.
+    func pick(for typed: String, after previous: String?) -> String? {
+        guard let handle else { return nil }
+        return CStrings.take(typed.withCString { typed in
+            Self.withOptionalCString(previous) { nukta_picks_pick(handle, typed, $0) }
+        })
     }
 
-    func forget(_ typed: String) {
-        let key = Self.trim(typed)
-        guard picks.removeValue(forKey: key) != nil else { return }
-        save()
+    func remember(_ picked: String, for typed: String, after previous: String?) {
+        guard let handle else { return }
+        picked.withCString { picked in
+            typed.withCString { typed in
+                Self.withOptionalCString(previous) { nukta_picks_remember(handle, picked, typed, $0) }
+            }
+        }
+    }
+
+    func forget(_ typed: String, after previous: String?) {
+        guard let handle else { return }
+        typed.withCString { typed in
+            Self.withOptionalCString(previous) { nukta_picks_forget(handle, typed, $0) }
+        }
+    }
+
+    private static func withOptionalCString<T>(_ text: String?, _ body: (UnsafePointer<CChar>?) -> T) -> T {
+        guard let text else { return body(nil) }
+        return text.withCString { body($0) }
     }
 
     static func trim(_ text: String) -> String {
@@ -59,12 +71,19 @@ final class PickMemory {
         after.append(contentsOf: scalars[(last + 1)...])
         return (String(before), String(after))
     }
+}
 
-    private func save() {
-        let snapshot = picks, file = file
-        queue.async {
-            guard let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]) else { return }
-            try? data.write(to: file, options: .atomic)
-        }
+/// Strings handed out by the shared engine's C functions.
+enum CStrings {
+    /// A string one of the C functions returned, freed here.
+    static func take(_ pointer: UnsafeMutablePointer<CChar>?) -> String? {
+        guard let pointer else { return nil }
+        defer { nukta_string_free(pointer) }
+        return String(cString: pointer)
+    }
+
+    /// A JSON value one of the C functions returned as text.
+    static func json(_ pointer: UnsafeMutablePointer<CChar>?) -> Any? {
+        take(pointer).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
     }
 }

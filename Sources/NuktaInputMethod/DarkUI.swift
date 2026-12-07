@@ -109,6 +109,43 @@ enum Theme {
         return row
     }
 
+    /// `text`, then `link` underlined, opening `url` in the browser when clicked; wraps at `width`.
+    static func textWithLink(_ text: String, link: String, url: URL, width: CGFloat) -> NSView {
+        let font = Fonts.ui(12.5)
+        let string = NSMutableAttributedString(string: text + " ", attributes: [.font: font, .foregroundColor: dim])
+        string.append(NSAttributedString(string: link, attributes: [.font: font, .link: url]))
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 10))
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        // A link in our colours: white, a faint underline, the hand pointer. NSTextView opens it.
+        view.linkTextAttributes = [
+            .foregroundColor: ink,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: NSColor.hex(0xFFFFFF, 0.4),
+            .cursor: NSCursor.pointingHand,
+        ]
+        view.textStorage?.setAttributedString(string)
+        let height = string.boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
+                                         options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.widthAnchor.constraint(equalToConstant: width).isActive = true
+        view.heightAnchor.constraint(equalToConstant: ceil(height) + 1).isActive = true
+        return view
+    }
+
+    /// An SF Symbol as a small icon in `color`.
+    static func symbol(_ name: String, size: CGFloat, color: NSColor) -> NSImageView {
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+        icon.contentTintColor = color
+        return icon
+    }
+
     /// A pill: the platform names in About.
     static func pill(_ text: String) -> NSView {
         let pill = Fill(box, radius: 12, border: border)
@@ -226,11 +263,13 @@ class HoverView: NSView {
 }
 
 /// A segmented control: one choice of several, the chosen one in the brand gradient. With a
-/// second line under each choice (the layout's) it is the big one.
+/// second line under each choice (the layout's) it is the big one; with a `symbol` too, each
+/// choice has its icon in a tile on the left and its text beside it (the layout switch).
 final class Segmented: HoverView {
     struct Choice {
         var title: String
         var sub: String? = nil
+        var symbol: String? = nil
     }
 
     private let choices: [Choice]
@@ -279,7 +318,9 @@ final class Segmented: HoverView {
             }
             let color: NSColor = on ? .white : Theme.ink
             let weight: NSFont.Weight = on ? .semibold : .regular
-            if let sub = choice.sub {
+            if let symbol = choice.symbol {
+                drawWithIcon(choice, symbol: symbol, in: rect, on: on, color: color, weight: weight)
+            } else if let sub = choice.sub {
                 Self.draw(choice.title, font: Fonts.ui(15, weight: weight), color: color,
                           centredAt: NSPoint(x: rect.midX, y: rect.midY + 9))
                 Self.draw(sub, font: Fonts.ui(11.5), color: .hex(0xFFFFFF, 0.72),
@@ -289,6 +330,39 @@ final class Segmented: HoverView {
                           centredAt: NSPoint(x: rect.midX, y: rect.midY))
             }
         }
+    }
+
+    /// A choice with an icon: a 34-point tile on the left (brighter when chosen), then the title
+    /// and, under it, the sub line, both left-aligned.
+    private func drawWithIcon(_ choice: Choice, symbol: String, in rect: NSRect, on: Bool, color: NSColor,
+                              weight: NSFont.Weight) {
+        let tile = NSRect(x: rect.minX + 8, y: rect.midY - 17, width: 34, height: 34)
+        let tileShape = NSBezierPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        NSColor.hex(0xFFFFFF, on ? 0.18 : 0.06).setFill()
+        tileShape.fill()
+        (on ? NSColor.hex(0xFFFFFF, 0.22) : Theme.border).setStroke()
+        tileShape.stroke()
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            let size = image.size
+            image.draw(in: NSRect(x: tile.midX - size.width / 2, y: tile.midY - size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+        let left = tile.maxX + 10
+        let title: [NSAttributedString.Key: Any] = [.font: Fonts.ui(15, weight: weight), .foregroundColor: color]
+        let titleSize = (choice.title as NSString).size(withAttributes: title)
+        guard let sub = choice.sub else {
+            (choice.title as NSString).draw(at: NSPoint(x: left, y: rect.midY - titleSize.height / 2), withAttributes: title)
+            return
+        }
+        let subAttributes: [NSAttributedString.Key: Any] = [
+            .font: Fonts.ui(11.5), .foregroundColor: NSColor.hex(0xFFFFFF, on ? 0.72 : 0.45),
+        ]
+        let subSize = (sub as NSString).size(withAttributes: subAttributes)
+        let top = rect.midY + (titleSize.height + subSize.height) / 2
+        (choice.title as NSString).draw(at: NSPoint(x: left, y: top - titleSize.height), withAttributes: title)
+        (sub as NSString).draw(at: NSPoint(x: left, y: top - titleSize.height - subSize.height), withAttributes: subAttributes)
     }
 }
 
@@ -480,21 +554,29 @@ final class Glow: NSView {
     }
 }
 
-/// A button as in the designs: a dark box, or the brand gradient.
+/// A button as in the designs: a dark box, or the brand gradient. `small` is the 28-point one
+/// with 12-point text (under the layout switch); `symbol` puts an icon before the title.
 final class DialogButton: NSButton {
     private let brand: Bool
+    private let small: Bool
+    private let symbol: String?
 
-    init(title: String, brand: Bool, target: AnyObject, action: Selector) {
+    init(title: String, brand: Bool, target: AnyObject, action: Selector, small: Bool = false, symbol: String? = nil) {
         self.brand = brand
+        self.small = small
+        self.symbol = symbol
         super.init(frame: .zero)
         self.title = title
         self.target = target
         self.action = action
         isBordered = false
         focusRingType = .none
-        let width = (title as NSString).size(withAttributes: [.font: Self.font(brand)]).width + (brand ? 36 : 28)
+        let font = Self.font(brand, small: small)
+        let padding: CGFloat = small ? 20 : (brand ? 36 : 28)
+        let icon: CGFloat = symbol == nil ? 0 : 14 + 6
+        let width = (title as NSString).size(withAttributes: [.font: font]).width + padding + icon
         widthAnchor.constraint(equalToConstant: ceil(width)).isActive = true
-        heightAnchor.constraint(equalToConstant: 34).isActive = true
+        heightAnchor.constraint(equalToConstant: small ? 28 : 34).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -503,8 +585,9 @@ final class DialogButton: NSButton {
         didSet { needsDisplay = true }
     }
 
-    private static func font(_ brand: Bool) -> NSFont {
-        brand ? Fonts.ui(13, weight: .semibold) : Fonts.ui(13)
+    private static func font(_ brand: Bool, small: Bool = false) -> NSFont {
+        let size: CGFloat = small ? 12 : 13
+        return brand ? Fonts.ui(size, weight: .semibold) : Fonts.ui(size)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -522,7 +605,23 @@ final class DialogButton: NSButton {
             path.stroke()
         }
         let color: NSColor = brand ? .white : isEnabled ? Theme.ink : Theme.faint
-        HoverView.draw(title, font: Self.font(brand), color: color, centredAt: NSPoint(x: bounds.midX, y: bounds.midY))
+        let font = Self.font(brand, small: small)
+        guard let symbol else {
+            HoverView.draw(title, font: font, color: color, centredAt: NSPoint(x: bounds.midX, y: bounds.midY))
+            return
+        }
+        // The icon, then the title, together centred.
+        let textWidth = (title as NSString).size(withAttributes: [.font: font]).width
+        let left = bounds.midX - (14 + 6 + textWidth) / 2
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color.withAlphaComponent(0.8)]))
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            let size = image.size
+            image.draw(in: NSRect(x: left + (14 - size.width) / 2, y: bounds.midY - size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+        HoverView.draw(title, font: font, color: color,
+                       centredAt: NSPoint(x: left + 14 + 6 + textWidth / 2, y: bounds.midY))
     }
 }
 

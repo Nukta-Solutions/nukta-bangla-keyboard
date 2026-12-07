@@ -101,16 +101,16 @@ class Shortcuts:
             pass
 
 
-def open_dialog():
-    """Runs the shortcuts dialog (shortcuts_dialog.py) on its own, so IBus never waits for a
-    window, and the engine never loads GTK."""
+def open_dialog(module="shortcuts_dialog"):
+    """Runs a dialog (shortcuts_dialog.py, or learned_dialog.py) on its own, so IBus never waits
+    for a window, and the engine never loads GTK."""
     package_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     environment = dict(os.environ)
     environment["PYTHONPATH"] = os.pathsep.join(
         p for p in (package_parent, environment.get("PYTHONPATH")) if p)
     try:
-        subprocess.Popen([sys.executable, "-m", "nukta_bangla.shortcuts_dialog"],
+        subprocess.Popen([sys.executable, "-m", f"nukta_bangla.{module}"],
                          env=environment, cwd=package_parent, start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as error:
-        print(f"নুকতা বাংলা: cannot open the shortcuts dialog — {error}", file=sys.stderr)
+        print(f"নুকতা বাংলা: cannot open {module} — {error}", file=sys.stderr)

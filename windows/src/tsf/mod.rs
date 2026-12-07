@@ -46,6 +46,8 @@ pub const LANGID_KEYBOARD: u16 = 0x0409;
 /// Bangla (Bangladesh), where versions before the floating bar registered the keyboard; removed on
 /// registration and when the keyboard is enabled, so an upgrade leaves no second entry behind.
 pub const LANGID_OLD: u16 = 0x0845;
+/// Bangla (Bangladesh): the language of the text the keyboard writes (see `edit::set_bangla`).
+pub const LANGID_BANGLA: u16 = 0x0845;
 /// The name Windows shows in its language and keyboard lists.
 pub const DISPLAY_NAME: &str = "নুকতা বাংলা";
 

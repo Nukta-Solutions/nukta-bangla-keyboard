@@ -6,8 +6,8 @@
 The keys are the ones the macOS build stores, with the same names and values, so one description of
 the settings covers both platforms (linux/README.md lists them). The file is read when the engine
 starts and re-read whenever it changes, so an edit takes effect on the next focus change — there is
-no settings window on Linux. The one key the engine writes itself is ``autoUpdateCheck``, switched
-from the layout menu.
+no settings window on Linux. The keys the engine writes itself are ``autoUpdateCheck`` and
+``sendUsageStats``, switched from the layout menu.
 
 What riti and the pick memory learn lives in ``~/.local/share/nukta-bangla``.
 """
@@ -23,8 +23,9 @@ DEFAULTS = {
     "emoji": True,
     "englishWord": True,
     "colonIsBisarga": False,
-    "popupDirection": "vertical",       # vertical | horizontal (the suggestion list)
+    "popupDirection": "horizontal",     # horizontal | vertical (the suggestion list)
     "autoUpdateCheck": True,            # look for a new version once a day (updates.py)
+    "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: usage counts, crash reports
 }
 
 _MODES = ("phoneticFirst", "smart", "phoneticOnly")
@@ -110,9 +111,19 @@ class Settings:
         return self._flag("autoUpdateCheck")
 
     def set_auto_update_check(self, on):
-        """Writes the one key the engine changes itself. The rest of the file, keys this version
+        """Writes a key the engine changes itself. The rest of the file, keys this version
         doesn't know included, is kept as it is."""
         self._write("autoUpdateCheck", bool(on))
+
+    @property
+    def send_usage_stats(self):
+        """ব্যবহারের ডাটা পাঠান (docs/usage-stats-plan.md). On unless turned off. Nothing reads it
+        yet: the statistics code will, and sends nothing while it is off."""
+        return self._flag("sendUsageStats")
+
+    def set_send_usage_stats(self, on):
+        """Written from the layout menu, keeping the rest of the file as it is."""
+        self._write("sendUsageStats", bool(on))
 
     def phonetic_options(self):
         """These settings as the composer's options."""

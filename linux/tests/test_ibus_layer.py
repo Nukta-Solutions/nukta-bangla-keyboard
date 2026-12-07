@@ -68,13 +68,18 @@ class IBusLayerTests(unittest.TestCase):
         e.do_focus_out()
         self.assertEqual(e.committed, "ঊর্ধ্ব")
 
-    def test_space_is_passed_to_the_application(self):
+    def test_space_goes_in_with_the_syllable(self):
         e = self.engine
         self.type_keys("gfmd")
         handled = e.do_process_key_event(IBus.KEY_space, 57, 0)
-        self.assertFalse(handled)                  # the application types the space itself
-        self.assertEqual(e.committed, "আমি")
+        self.assertTrue(handled)                   # not left to the application: see _flush
+        self.assertEqual(e.committed, "আমি ")
         self.assertEqual(e.preedit, "")
+
+    def test_space_between_words_is_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(IBus.KEY_space, 57, 0))
+        self.assertEqual(e.committed, "")
 
     def test_backspace_undoes_one_keystroke_then_goes_to_the_application(self):
         e = self.type_keys("dj")
@@ -92,6 +97,43 @@ class IBusLayerTests(unittest.TestCase):
         self.assertFalse(handled)                  # ⌃A selects all, as always
         self.assertEqual(e.committed, "কি")
 
+    def test_the_menu_opens_the_feedback_form(self):
+        from nukta_bangla import ibus_engine, updates
+        keys = [p.key for p in self.engine.layout_properties().properties]
+        self.assertIn("feedback", keys)
+        opened = []
+        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
+        try:
+            self.engine.do_property_activate("feedback", IBus.PropState.UNCHECKED)
+        finally:
+            ibus_engine.open_uri = real
+        self.assertEqual(opened, [updates.feedback_url()])
+
+    def test_the_menu_switches_usage_data_and_opens_the_privacy_policy(self):
+        import tempfile
+        from nukta_bangla import ibus_engine, updates
+        from nukta_bangla.settings import Settings
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        opened = []
+        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                os.environ["XDG_CONFIG_HOME"] = directory
+                states = {p.key: p.state for p in self.engine.layout_properties().properties}
+                self.assertEqual(states["stats"], IBus.PropState.CHECKED)      # on by default
+                self.engine.do_property_activate("stats", IBus.PropState.UNCHECKED)
+                self.assertFalse(Settings().send_usage_stats)
+                states = {p.key: p.state for p in self.engine.layout_properties().properties}
+                self.assertEqual(states["stats"], IBus.PropState.UNCHECKED)
+                self.engine.do_property_activate("privacy", IBus.PropState.UNCHECKED)
+        finally:
+            ibus_engine.open_uri = real
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
+        self.assertEqual(opened, [updates.privacy_url()])
+
     def test_key_release_is_ignored(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("j"), KEYCODE["j"],
@@ -106,6 +148,19 @@ class IBusLayerTests(unittest.TestCase):
     def test_non_bijoy_key_is_passed_through(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("+"), 78, 0))
+
+    def test_numeric_pad_digits_are_bangla(self):
+        e = self.engine
+        for keyval, keycode in ((0xFFB2, 80), (0xFFB0, 82), (0xFFB2, 80), (0xFFB6, 77)):  # KP_2 KP_0 KP_2 KP_6
+            self.assertTrue(e.do_process_key_event(keyval, keycode, 0))
+        e.do_focus_out()
+        self.assertEqual(e.committed, "২০২৬")
+
+    def test_numeric_pad_other_keys_are_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(0xFFAE, 83, 0))   # KP_Decimal
+        self.assertFalse(e.do_process_key_event(0xFFAB, 78, 0))   # KP_Add
+        self.assertEqual(e.committed, "")
 
     def test_a_modifier_on_its_own_leaves_the_syllable_alone(self):
         e = self.type_keys("dj")                   # কি, still being built

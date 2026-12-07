@@ -57,7 +57,7 @@ enum Settings {
     }
 
     static var popupDirection: PopupDirection {
-        get { value("popupDirection", default: .vertical) }
+        get { value("popupDirection", default: .horizontal) }
         set { set("popupDirection", newValue.rawValue) }
     }
 
@@ -65,6 +65,14 @@ enum Settings {
     static var autoUpdateCheck: Bool {
         get { bool("autoUpdateCheck") }
         set { set("autoUpdateCheck", newValue) }
+    }
+
+    /// ব্যবহারের ডাটা পাঠান: anonymous usage counts and crash reports (docs/usage-stats-plan.md).
+    /// On unless turned off. Nothing reads it yet: the statistics code will, and sends nothing
+    /// while it is off.
+    static var sendUsageStats: Bool {
+        get { bool("sendUsageStats") }
+        set { set("sendUsageStats", newValue) }
     }
 
     static var phoneticOptions: PhoneticOptions {

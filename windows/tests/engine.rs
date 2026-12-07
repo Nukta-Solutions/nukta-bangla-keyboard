@@ -147,7 +147,8 @@ fn display_while_composing() {
     let mut e = Engine::new();
     assert_eq!(e.process_character('d').unwrap().display, "\u{09BF}");
     assert_eq!(e.process_character('j').unwrap().display, "কি");
-    assert_eq!(e.process_character('g').unwrap().display, "ক্\u{09BF}");
+    // The ্ waits for its consonant; ি can't follow it, so the whole syllable reads কি meanwhile.
+    assert_eq!(e.process_character('g').unwrap().display, "কি");
     assert_eq!(e.process_character('k').unwrap().display, "ক্তি");
     let next = e.process_character('h').unwrap();
     assert_eq!(next.committed, "ক্তি");
@@ -262,12 +263,14 @@ fn hasanta_shows_at_once() {
         None => e.commit().committed,
     }).collect();
     assert_eq!(typed, "রক্তে");
-    // A lone ্ (nothing to sit on) still waits.
-    assert_eq!(visible_after("g"), "");
+    // A lone ্ (nothing to sit on) shows on a no-break space, like a kar typed first: a key that
+    // changes nothing on screen is one some apps type themselves (users got "gআমার").
+    assert_eq!(visible_after("g"), "\u{00A0}\u{09CD}");
 }
 
 /// A ্ typed after a finished letter shows on it at once when the letter is a consonant (ম, then
-/// g → ম্); after anything else (a space, a kar) it waits, so g f → আ and g d → ই show no ্ first.
+/// g → ম্); after anything else (a space, a kar) it shows on its own, on a no-break space, until
+/// g f → আ or g d → ই.
 #[test]
 fn lone_hasanta_shows_after_a_finished_consonant() {
     fn after(before: Option<char>, keys: &str) -> Vec<(String, String)> {
@@ -288,22 +291,42 @@ fn lone_hasanta_shows_after_a_finished_consonant() {
     assert_eq!(after(Some('ম'), "gd")[1], ("ই".into(), String::new()));
     // য় and ড় take it too.
     assert_eq!(after(Some('\u{09DF}'), "g")[0].1, "\u{09CD}");
-    // After a space, a kar, or nothing known, it waits as before.
+    // After a space, a kar, or nothing known, it shows on its own.
     for before in [Some(' '), Some('া'), Some('্'), None] {
-        assert_eq!(after(before, "g")[0].1, "", "{before:?}");
+        assert_eq!(after(before, "g")[0].1, "\u{00A0}\u{09CD}", "{before:?}");
     }
-    // What this key itself finished counts, not what was in the app: কা then g waits.
+    // What this key itself finished counts, not what was in the app: কা then g shows ্ on its own.
     let mut e = Engine::new();
     e.process_character('j');
     e.process_character('f');
     e.set_text_before(Some('ম'));
     let out = e.process_character('g').unwrap();
-    assert_eq!((out.committed.as_str(), out.visible.as_str()), ("কা", ""));
+    assert_eq!((out.committed.as_str(), out.visible.as_str()), ("কা", "\u{00A0}\u{09CD}"));
     // Backspace takes the ্ off again.
     let mut e = Engine::new();
     e.set_text_before(Some('ম'));
     e.process_character('g');
     assert_eq!(e.backspace().unwrap().visible, "");
+}
+
+/// A ্ pressed by mistake before a kar or ং ঃ ঁ is left out instead of typing a broken letter
+/// (ক্েং with a dotted circle). Where ্ can stand (ক্, ক্ত) nothing changes.
+#[test]
+fn stray_hasanta_is_left_out() {
+    fn typed(keys: &str) -> String {
+        let mut e = Engine::new();
+        let mut doc: String = keys.chars().map(|c| e.process_character(c).unwrap().committed).collect();
+        doc.push_str(&e.commit().committed);
+        doc
+    }
+    for (keys, text) in [("cjgQ", "কেং"), ("jgAf", "র্কা"), ("jgQ", "কং"), ("jcgQ", "কেং"), ("jgAc", "র্কে"),
+                         ("cjg", "কে"), ("djg", "কি")] {
+        assert_eq!(typed(keys), text, "{keys}");
+    }
+    // Where ্ belongs, as before.
+    for (keys, text) in [("jg", "ক্"), ("cjgk", "ক্তে"), ("jgAk", "র্ক্ত"), ("jgd", "কই"), ("jgg", "ক্\u{200C}")] {
+        assert_eq!(typed(keys), text, "{keys}");
+    }
 }
 
 /// অ (Shift+F) is on screen as soon as it is typed, not only after the next key; an f still

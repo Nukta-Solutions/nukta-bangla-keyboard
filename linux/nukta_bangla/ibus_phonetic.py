@@ -142,6 +142,9 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         }
         if keyval == IBus.KEY_BackSpace:
             return Key.backspace(whole_word=whole_word)
+        if keyval in (IBus.KEY_Delete, IBus.KEY_KP_Delete) and shift:
+            # Shift+Delete forgets a learned word picked in the list; Delete alone is the app's.
+            return Key.FORGET_WORD
         if keyval in (IBus.KEY_Tab, IBus.KEY_ISO_Left_Tab, IBus.KEY_KP_Tab):
             return Key.tab(backward=shift or keyval == IBus.KEY_ISO_Left_Tab)
         if keyval in special:
@@ -203,6 +206,8 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         session.claim(self)
         session.refresh_settings()
         session.composer.discard()
+        # The shortcuts and data dialog may have forgotten everything learned, or imported a file.
+        session.composer.reload_if_learned_elsewhere()
         self._clear()
         self.register_properties(self.layout_properties())
         updates.check_if_due()

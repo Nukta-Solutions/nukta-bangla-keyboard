@@ -8,9 +8,11 @@ characters work the macOS ``ClientWriter`` has to do is needed here.
 Bijoy lives here; phonetic typing is ``ibus_phonetic.py``, registered as a second engine so a
 Linux user switches layouts with Super+Space like any other input source. Both engines also carry
 the layout menu below, the counterpart of the macOS **নু** menu, with the update switch and
-"এখনই আপডেট খুঁজুন" under it. Both engines also run the daily update check when they get the focus
+"এখনই আপডেট দেখুন" under it. Both engines also run the daily update check when they get the focus
 (``updates.py``).
 """
+
+import sys
 
 import gi
 
@@ -36,6 +38,11 @@ US_LAYOUT = {
     43: ("\\", "|"),
 }
 
+# Numeric pad key values (KP_0…KP_9 with Num Lock on; the whole pad is KP_Space…KP_9).
+KEYPAD_0, KEYPAD_9 = 0xFFB0, 0xFFB9
+KEYPAD_FIRST, KEYPAD_LAST = 0xFF80, 0xFFBD
+
+
 def us_character(keyval, keycode, state):
     """The character this key event stands for on a US layout, or None.
 
@@ -44,6 +51,12 @@ def us_character(keyval, keycode, state):
     keyboards, xdotool, remote sessions). Only Shift picks the shifted key — Caps Lock is ignored,
     as on macOS.
     """
+    if KEYPAD_0 <= keyval <= KEYPAD_9:
+        # The numeric pad's digits type what the top row's do (Bangla digits), with or without Shift.
+        return chr(ord("0") + keyval - KEYPAD_0)
+    if KEYPAD_FIRST <= keyval <= KEYPAD_LAST:
+        # Its other keys (. + - * / and, with Num Lock off, Home, arrows…) are the application's.
+        return None
     shift = bool(state & IBus.ModifierType.SHIFT_MASK)
     pair = US_LAYOUT.get(keycode)
     if pair is not None:
@@ -95,6 +108,16 @@ LAYOUTS = (
 _bus = None
 
 
+def open_uri(uri):
+    """Opens a link in the default browser; a failure only goes to the log."""
+    try:
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+        Gio.AppInfo.launch_default_for_uri(uri, None)
+    except Exception as error:      # no desktop session, no browser: nothing to show the user
+        print(f"নুকতা বাংলা: cannot open {uri} — {error}", file=sys.stderr)
+
+
 class LayoutMenu:
     """The layout menu both engines show, the counterpart of the macOS **নু** menu.
 
@@ -130,15 +153,40 @@ class LayoutMenu:
         update_items = IBus.PropList()
         update_items.append(IBus.Property.new(
             "update:auto", IBus.PropType.TOGGLE,
-            IBus.Text.new_from_string("দিনে একবার নিজে থেকে আপডেট খুঁজুন"), "", blank, True, True,
+            IBus.Text.new_from_string("অটোমেটিক আপডেট"), "", blank, True, True,
             IBus.PropState.CHECKED if Settings().auto_update_check else IBus.PropState.UNCHECKED,
             None))
         update_items.append(IBus.Property.new(
-            "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট খুঁজুন"),
+            "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট দেখুন"),
             "", blank, True, True, IBus.PropState.UNCHECKED, None))
+        # How to type in this layout: a window of its own (guide_dialog.py).
+        bijoy = self.engine_name == "nukta-bangla"
         properties.append(IBus.Property.new(
-            "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("নিজের শর্টকাট…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: নিজের শর্টকাট (asw → আসসালামু আলাইকুম)"),
+            "guide", IBus.PropType.NORMAL,
+            IBus.Text.new_from_string("কোন বোতামে কী…" if bijoy else "কীভাবে লিখবেন…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কোন বোতামে কোন অক্ষর" if bijoy
+                                      else "নুকতা বাংলা: ইংরেজি অক্ষরে কীভাবে বাংলা লিখবেন"),
+            True, True, IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("আপনার শর্টকাট করা শব্দ…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: ছোট করে লিখলে পুরোটা আসে (asw → আসসালামু আলাইকুম)"),
+            True, True, IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "learned", IBus.PropType.NORMAL, IBus.Text.new_from_string("কিবোর্ড যা শিখেছে…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: শেখা শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
+            True, True, IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "feedback", IBus.PropType.NORMAL, IBus.Text.new_from_string("সমস্যা বা মতামত জানান…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: ব্রাউজারে মতামতের ফর্ম খুলবে"),
+            True, True, IBus.PropState.UNCHECKED, None))
+        # ব্যবহারের ডাটা পাঠান: the settings key the statistics code obeys (docs/usage-stats-plan.md).
+        properties.append(IBus.Property.new(
+            "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("ব্যবহারের ডাটা পাঠান"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে"), True, True,
+            IBus.PropState.CHECKED if Settings().send_usage_stats else IBus.PropState.UNCHECKED, None))
+        properties.append(IBus.Property.new(
+            "privacy", IBus.PropType.NORMAL, IBus.Text.new_from_string("প্রাইভেসি পলিসি…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: কী পাঠানো হয়, ব্রাউজারে দেখুন"),
             True, True, IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new("update", IBus.PropType.MENU,
                                             IBus.Text.new_from_string("আপডেট"), "",
@@ -147,15 +195,25 @@ class LayoutMenu:
         return properties
 
     def menu_activate(self, name, state):
-        """A menu item was chosen: a layout, or one of the update items."""
+        """A menu item was chosen: a layout, a window, a link, or one of the switches."""
         if name == "update:auto":
             Settings().set_auto_update_check(state == IBus.PropState.CHECKED)
             self.register_properties(self.layout_properties())
+        elif name == "stats":
+            Settings().set_send_usage_stats(state == IBus.PropState.CHECKED)
+            self.register_properties(self.layout_properties())
+        elif name == "privacy":
+            open_uri(updates.privacy_url())
         elif name == "update:check":
             updates.check_now()
-        elif name == "shortcuts":
+        elif name == "guide":
+            from .guide_dialog import open_guide
+            open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
+        elif name == "feedback":
+            open_uri(updates.feedback_url())
+        elif name in ("shortcuts", "learned"):
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
-            open_dialog()
+            open_dialog("shortcuts_dialog" if name == "shortcuts" else "learned_dialog")
         else:
             self.switch_layout(name, state)
 
@@ -179,6 +237,8 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
         self._engine = Engine()
         self._preedit = ""
         self._latin_only = False
+        #: The application can tell us the text around the cursor (IBus surrounding text).
+        self._surrounding = False
 
     # MARK: key handling
 
@@ -201,13 +261,42 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             return True
 
         character = us_character(keyval, keycode, state)
+        if keyval in (IBus.KEY_space, IBus.KEY_KP_Space) and self._engine.is_composing:
+            # The space goes in with the syllable, not to the application as a key: one that
+            # takes the commit late (LibreOffice) would otherwise put the space inside the
+            # preedit, where the syllable then replaces it.
+            self._flush(" ")
+            return True
+
         if character is None or keymap.key(character) is None:
-            # Space, Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
+            # Enter, Tab, arrows, punctuation…: finish the syllable, let the app have the key.
             self._flush()
             return False
 
+        # g after a finished letter (ম typed earlier, or the cursor moved there): the ্ shows on
+        # it at once (ম্) if the application tells us the letter. Read only for g, and only when
+        # nothing is being composed (the engine knows what it typed itself).
+        before = None
+        if character == "g" and not self._engine.is_composing:
+            before = self._char_before()
+        self._engine.set_text_before(before)
         self._show(self._engine.process_character(character))
         return True
+
+    def _char_before(self):
+        """The character just before the cursor, or None: the application doesn't give its text
+        (many don't), or hasn't sent it yet (IBus asks for it the first time, so the first g in a
+        field may not get it)."""
+        if not self._surrounding:
+            return None
+        try:
+            text, cursor, anchor = self.get_surrounding_text()
+            content = text.get_text()
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if cursor != anchor or not 0 < cursor <= len(content):
+            return None
+        return content[cursor - 1]
 
     # MARK: focus and state
 
@@ -222,6 +311,9 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
 
     def do_set_content_type(self, purpose, hints):
         self._latin_only = int(purpose) in LATIN_PURPOSES
+
+    def do_set_capabilities(self, caps):
+        self._surrounding = bool(int(caps) & int(IBus.Capabilite.SURROUNDING_TEXT))
 
     def do_focus_in_id(self, object_path, client):  # ibus 1.5.27+
         self.do_focus_in()
@@ -257,11 +349,12 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             self.commit_text(IBus.Text.new_from_string(out.committed))
         self._set_preedit(out.visible)
 
-    def _flush(self):
-        """Finishes the syllable in progress, as a click or a non-Bijoy key does."""
-        out = self._engine.commit()
-        if out.committed:
-            self.commit_text(IBus.Text.new_from_string(out.committed))
+    def _flush(self, extra=""):
+        """Finishes the syllable in progress, as a click or a non-Bijoy key does, with `extra` (a
+        space) committed after it."""
+        text = self._engine.commit().committed + extra
+        if text:
+            self.commit_text(IBus.Text.new_from_string(text))
         self._clear_preedit()
 
     def _set_preedit(self, text):

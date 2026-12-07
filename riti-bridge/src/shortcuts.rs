@@ -18,7 +18,6 @@ use std::ffi::{c_char, CStr, CString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::ptr;
-use std::sync::OnceLock;
 use std::time::SystemTime;
 
 pub const FILE_NAME: &str = "shortcuts.json";
@@ -74,9 +73,8 @@ pub fn normalize_text(text: &str) -> Result<String, ShortcutError> {
 /// A dictionary word the code also spells (`ami` → আমি), if any: as a shortcut it would come first
 /// every time that word is typed, so the settings name the word in a warning before saving it.
 pub fn dictionary_word(code: &str) -> Option<String> {
-    static DICTIONARY: OnceLock<upodesh::avro::Suggest> = OnceLock::new();
     let code = normalize_code(code)?;
-    let mut words = DICTIONARY.get_or_init(upodesh::avro::Suggest::new).suggest(&code);
+    let mut words = crate::dictionary().suggest(&code);
     // The dictionary's order changes from run to run: the word spelt exactly as typed, if it is
     // one (bari → বারি, not বাড়ি), else the first in a fixed order.
     let literal = okkhor::parser::Parser::new_phonetic().convert(&code);

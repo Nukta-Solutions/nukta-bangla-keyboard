@@ -20,3 +20,37 @@ bool nukta_shortcuts_remove(NuktaShortcuts *shortcuts, const char *code);
 /// A dictionary word the code also spells, else NULL.
 char *nukta_dictionary_word(const char *code);
 void nukta_string_free(char *text);
+
+// The pick memory (riti-bridge/src/picks.rs).
+typedef struct NuktaPicks NuktaPicks;
+NuktaPicks *nukta_picks_new(const char *directory);
+void nukta_picks_free(NuktaPicks *picks);
+/// `previous`: the word typed just before (only a space between), or NULL.
+char *nukta_picks_pick(NuktaPicks *picks, const char *typed, const char *previous);
+void nukta_picks_remember(NuktaPicks *picks, const char *picked, const char *typed, const char *previous);
+void nukta_picks_forget(NuktaPicks *picks, const char *typed, const char *previous);
+
+// What the keyboard learns, and control over it (riti-bridge/src/learning.rs).
+typedef struct NuktaLearning NuktaLearning;
+NuktaLearning *nukta_learning_new(const char *directory);
+void nukta_learning_free(NuktaLearning *learning);
+/// `previous` may be NULL.
+void nukta_learning_committed(NuktaLearning *learning, const char *typed, const char *word, bool literal,
+                              const char *previous);
+/// A JSON array of strings.
+char *nukta_learning_completions(NuktaLearning *learning, const char *typed);
+bool nukta_learning_is_learned(NuktaLearning *learning, const char *word);
+bool nukta_learning_forget(NuktaLearning *learning, const char *word);
+/// A JSON array of {"word", "roman", "count", "learned"}.
+char *nukta_learning_words(NuktaLearning *learning);
+/// JSON: {"learned", "learning", "pairs", "picks", "shortcuts"}.
+char *nukta_data_summary(const char *directory);
+bool nukta_data_clear(const char *directory);
+char *nukta_data_export(const char *directory);
+/// NULL if `text` isn't an export; else JSON {"words", "pairs", "picks", "shortcuts",
+/// "conflicts": [{"code", "here", "file"}]}.
+char *nukta_data_import(const char *directory, const char *text);
+
+/// Typos (riti-bridge/src/typos.rs): JSON array of the dictionary words one slip of the fingers away
+/// from `typed` (`bnagla` → বাংলা), the likeliest first; empty when it spells a word already.
+char *nukta_typo_corrections(const char *typed);

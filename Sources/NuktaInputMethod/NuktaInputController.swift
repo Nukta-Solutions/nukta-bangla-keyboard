@@ -29,6 +29,8 @@ final class NuktaInputController: IMKInputController {
             // Nothing can be in flight for a client that is only now becoming active.
             Phonetic.shared.claim(self)
             Phonetic.shared.composer.discard()
+            // The settings may have forgotten everything learned, or imported a file.
+            Phonetic.shared.composer.reloadIfLearnedElsewhere()
             Phonetic.shared.panel.hide()
         }
         // At most once a day; the dialog it may open doesn't take the keyboard.
@@ -137,10 +139,31 @@ final class NuktaInputController: IMKInputController {
             return true
         }
 
+        if event.keyCode == KeyCodes.space && engine.isComposing {
+            // The space goes in with the syllable, in one insert, not to the app as a key: an app
+            // that takes the commit late (LibreOffice) would otherwise put the space inside the
+            // marked text, and one that takes each insert late would apply the syllable over a
+            // space inserted separately. Either way the space between words was lost.
+            commitAll(client, trailing: " ")
+            return true
+        }
+
         let shift = event.modifierFlags.contains(.shift)
-        guard let character = KeyCodes.character(for: event.keyCode, shift: shift),
+        let typed = KeyCodes.character(for: event.keyCode, shift: shift)
+        // g after a finished letter (ম typed earlier, or the cursor moved there): the ্ shows on it
+        // at once (ম্) if the app gives us the letter. Read only for g, and only when nothing is
+        // being composed (the engine knows what it typed itself).
+        engine.textBefore = typed == "g" && !engine.isComposing ? writer.scalarBeforeCursor(client) : nil
+        guard let character = typed,
               let out = engine.process(character: character) else {
-            // Space, Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
+            // ↩ / ⇧↩ with marked text in WhatsApp: only finish the syllable. Passed on, the app
+            // may make the new line before taking the letter, which then shows twice.
+            let isEnter = event.keyCode == 36 || event.keyCode == 76
+            if isEnter && writer.enterMustOnlyCommit {
+                commitAll(client)
+                return true
+            }
+            // Enter, Tab, arrows, punctuation…: finish the syllable, let the app handle the key.
             commitAll(client)
             if let text = event.characters, !text.isEmpty, text.unicodeScalars.allSatisfy(Self.isPrintable) {
                 writer.noteAppTyped(text)
@@ -185,12 +208,14 @@ final class NuktaInputController: IMKInputController {
         case 36, 76: return .enter
         case 53: return .escape
         case KeyCodes.delete: return .backspace(wholeWord: event.modifierFlags.contains(.option))
-        case 49: return .space
+        case KeyCodes.space: return .space
         case 48: return .tab(backward: shift)
         case 123: return .left
         case 124: return .right
         case 125: return .down
         case 126: return .up
+        // ⇧⌦ (fn ⇧ ⌫ on a laptop) forgets a learned word picked in the list; ⌦ alone is the app's.
+        case 117 where shift: return .forgetWord
         default:
             return KeyCodes.character(for: event.keyCode, shift: shift).map { .character($0, shift: shift) }
         }
@@ -246,10 +271,13 @@ final class NuktaInputController: IMKInputController {
     }
 
     /// Finishes whatever is being composed, in either layout.
-    private func commitAll(_ client: Client?) {
+    /// `trailing` (Bijoy's space) goes into the app in the same insert as the syllable.
+    private func commitAll(_ client: Client?, trailing: String = "") {
         let out = engine.commit()
-        if let client {
-            writer.apply(out, to: client)
+        if let client, writer.apply(out, to: client, trailing: trailing) != nil, !trailing.isEmpty {
+            // The writer gave up on this field before inserting: the space still goes in.
+            client.insertText(trailing, replacementRange: NSRange(location: NSNotFound, length: 0))
+            writer.noteAppTyped(trailing)
         }
         writer.reset()
 
@@ -266,6 +294,7 @@ final class NuktaInputController: IMKInputController {
 /// Keys a layout doesn't use (most punctuation in Bijoy) are passed through to the app.
 enum KeyCodes {
     static let delete: UInt16 = 51
+    static let space: UInt16 = 49
 
     private static let map: [UInt16: (Character, Character)] = [
         0: ("a", "A"), 1: ("s", "S"), 2: ("d", "D"), 3: ("f", "F"), 4: ("h", "H"),
@@ -279,6 +308,10 @@ enum KeyCodes {
         42: ("\\", "|"),
         27: ("-", "_"), 24: ("=", "+"), 33: ("[", "{"), 30: ("]", "}"), 41: (";", ":"),
         39: ("'", "\""), 43: (",", "<"), 47: (".", ">"), 44: ("/", "?"), 50: ("`", "~"),
+        // The numeric pad's digits type what the top row's do (Bangla digits), with or without ⇧.
+        // Its other keys (. + - * / = enter) stay the app's.
+        82: ("0", "0"), 83: ("1", "1"), 84: ("2", "2"), 85: ("3", "3"), 86: ("4", "4"),
+        87: ("5", "5"), 88: ("6", "6"), 89: ("7", "7"), 91: ("8", "8"), 92: ("9", "9"),
     ]
 
     static func character(for keyCode: UInt16, shift: Bool) -> Character? {

@@ -3,9 +3,37 @@
 ## Team
 - Asif writes all the code, the macOS Swift code included (on Windows, where it can't be compiled),
   and releases Windows and Linux.
-- Harun's only part is the Mac release: on his Mac mini (Developer ID certificates and the `nukta`
+- Harun's part is the Mac release: on his Mac mini (Developer ID certificates and the `nukta`
   notarytool profile in its keychain) he runs `scripts/release-mac.sh <tag>`, which builds and
-  notarizes the .dmg, uploads it and publishes. Keep his side to that one command.
+  notarizes the .dmg, uploads it and publishes. Keep his release side to that one command.
+- Asif also gave Harun one coding task (2026-11-23, feedback added 2026-11-30): usage statistics,
+  crash reports and the feedback form's website page and server (Asif built the app's feedback
+  button himself on 2026-12-01), all in
+  `docs/usage-stats-plan.md` in the nukta-bangla-stats repo. That doc is his task list: each `- [ ]` is still to do.
+- Asif also gave Harun testing for 1.0.6 (2026-12-01): the whole Linux part of the 1.0.6 test list
+  (https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC, items 33–41, 44, 47), the extra-g fix on
+  every platform (items 45–47), and item 21 (Windows on a PC without the Visual C++ runtime, his
+  home computer). Items marked "টেস্ট করবেন: হারুন" on that page are his.
+
+## When Harun asks what he has to do
+Harun commits as "Harun R Rashid" or "abdullahalharun" (check `git config user.name`), or he says
+who he is. When he asks what he has to do, or what Asif asked of him, remind him in Bangla:
+1. The Mac release: `scripts/release-mac.sh <tag>` when Asif makes a release with macOS.
+2. The usage statistics and feedback work: read `docs/usage-stats-plan.md` in the nukta-bangla-stats repo and list its unticked
+   `- [ ]` items, grouped by section (ক–ছ). Point out that the app's feedback button is already
+   built and opens `/feedback?v=…&os=…`, so his page must read those two, and that the never-send
+   list ("যা কখনো পাঠানো যাবে না") binds every line of that code.
+3. Anything the plan marks "আসিফ ঠিক করবে", or anything else still open there, needs Asif's answer
+   before he builds it: tell him to ask Asif, never to pick it himself.
+4. Testing for 1.0.6: the whole Linux part of the 1.0.6 test list (items 33–41, 44, 47), plus the
+   extra-g fix (45 Windows, 46 macOS, 47 Linux: Bijoy `g f m v` must give আমার and `w s j g k`
+   যুক্ত, with no stray "g"), plus item 21: install `NuktaBangla-Setup.exe` on his home PC, which
+   has no Visual C++ runtime (Settings → Apps → Installed apps shows no "Microsoft Visual C++"),
+   and check Bangla types in Notepad. The list is https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC (Asif
+   must share it with him; each item says what to type and what should happen). Linux: install
+   with `linux/install.sh`. He reports each item as passed or with the problem (what he typed, what
+   came, in which app) to Asif, who marks it.
+When he finishes an item, tick it (`- [x]`) in the plan in the same commit.
 
 ## Release rules
 - Platforms are released separately, on one version line: a release carries only the platforms in

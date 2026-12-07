@@ -1,4 +1,4 @@
-//! নিজের শর্টকাট: the dialog where the user's shortcuts are added, changed and removed
+//! আপনার শর্টকাট করা শব্দ: the dialog where the user's shortcuts are added, changed and removed
 //! (`NuktaBanglaSettings.exe --shortcuts`, opened by সাজান… in the settings). Its design is the
 //! dialog in `windows/design/settings-preview.html`.
 //!
@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Gdi::{
     CLEARTYPE_QUALITY, HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{EM_LIMITTEXT, EM_SETCUEBANNER, EM_SETSEL};
+use windows::Win32::UI::Controls::{EM_GETSEL, EM_LIMITTEXT, EM_SETCUEBANNER, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetWindowTextLengthW, GetWindowTextW, SendMessageW, SetWindowPos, SetWindowTextW,
@@ -40,6 +40,18 @@ const EDIT_HEIGHT: f32 = 24.0;
 const CODE_WIDTH: f32 = 96.0;
 const ROW_HEIGHT: f32 = 38.0;
 const WARN: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xF0A24E, 1.0);
+/// A code longer than 12 letters: the code box's border and line, and the message under it.
+const ERROR_LINE: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xE5484D, 1.0);
+const ERROR_TEXT: nukta_bangla::gfx::Color = nukta_bangla::gfx::Color(0xFF6B6B, 1.0);
+/// The code box takes more than a code may have, so a long one shows the red error instead of
+/// the keys just stopping.
+const CODE_BOX_LIMIT: usize = 40;
+/// Shown when a space, digit or sign typed in the code box is dropped. A code can't have a space:
+/// in phonetic typing Space ends the word, so `suvo kemo` would never be one code.
+const LETTERS_ONLY: &str = "কোডে শুধু ইংরেজি অক্ষর দিন, স্পেস বা সংখ্যা না।";
+/// Under the code box and the text box: what each takes. The same on macOS and Linux.
+const CODE_HINT: &str = "শুধু ইংরেজি অক্ষর";
+const TEXT_HINT: &str = "বাংলা লিখতে কিবোর্ড নুকতায় বদলাতে হতে পারে। ইংরেজিতে লিখলেও বাংলা হয়ে যাবে।";
 
 const X: Icon = Icon { view: 24.0, paths: &["M18 6 6 18", "m6 6 12 12"] };
 
@@ -56,6 +68,8 @@ pub(super) struct Dialog {
     /// A code the user was warned about: pressing the button again saves it.
     pending: Option<String>,
     warning: Option<String>,
+    /// The code typed is longer than 12 letters: shown in red, and not saved.
+    too_long: bool,
     /// Where the two boxes were drawn, in content DIPs: the edit controls go inside them.
     code_box: Cell<Rect>,
     text_box: Cell<Rect>,
@@ -86,7 +100,7 @@ impl Dialog {
             };
             set_font(code, font(w!("Consolas")));
             set_font(text, font(w!("Nirmala UI")));
-            SendMessageW(code, EM_LIMITTEXT, Some(WPARAM(nukta_riti::shortcuts::MAX_CODE)), None);
+            SendMessageW(code, EM_LIMITTEXT, Some(WPARAM(CODE_BOX_LIMIT)), None);
             SendMessageW(text, EM_LIMITTEXT, Some(WPARAM(nukta_riti::shortcuts::MAX_TEXT)), None);
             let cue = |edit: HWND, text: &str| {
                 let text = wide(text);
@@ -103,6 +117,7 @@ impl Dialog {
                 editing: None,
                 pending: None,
                 warning: None,
+                too_long: false,
                 code_box: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
                 text_box: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
             }
@@ -170,9 +185,9 @@ fn fitted(gfx: &Gfx, text: &str, style: Style, width: f32) -> String {
 pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     let width = WIDTH - 2.0 * PAD;
     let mut y = 22.0;
-    ctx.text("নিজের শর্টকাট", Rect::new(PAD, y - 2.0, width, 30.0), Style::new(19.0).weight(700), INK);
+    ctx.text("আপনার শর্টকাট করা শব্দ", Rect::new(PAD, y - 2.0, width, 30.0), Style::new(19.0).weight(700), INK);
     y += 32.0;
-    let lead = "কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। কোডের শুধু শুরুটা মিললে কিছু আসে না।";
+    let lead = "কোডটা পুরো লিখলে লেখাটা লিস্টে সবার আগে আসে।";
     let lead_style = Style::new(12.5).wrap();
     let height = ctx.height(lead, lead_style, width);
     ctx.text(lead, Rect::new(PAD, y, width, height), lead_style, DIM);
@@ -186,13 +201,32 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     let text_box = Rect::new(text_left, y, WIDTH - PAD - button_width - 8.0 - text_left, BOX_HEIGHT);
     for frame in [code_box, text_box] {
         ctx.fill(frame, 6.0, BOX);
-        ctx.outline(frame, 6.0, BORDER);
+        ctx.outline(frame, 6.0, if d.too_long && frame.left == code_box.left { ERROR_LINE } else { BORDER });
+    }
+    if d.too_long {
+        // A red line along the bottom of the code box.
+        ctx.fill(Rect::new(code_box.left + 1.0, code_box.top + BOX_HEIGHT - 2.0, CODE_WIDTH - 2.0, 2.0), 0.0, ERROR_LINE);
     }
     d.code_box.set(code_box);
     d.text_box.set(text_box);
     ctx.primary(Rect::new(WIDTH - PAD - button_width, y, button_width, BOX_HEIGHT), label, Action::SaveShortcut, true);
     y += BOX_HEIGHT;
 
+    // What each box takes, under it.
+    y += 6.0;
+    let hint_style = Style::new(12.0).wrap();
+    let text_hint_width = WIDTH - PAD - text_left;
+    let code_height = ctx.height(CODE_HINT, hint_style, CODE_WIDTH);
+    let text_height = ctx.height(TEXT_HINT, hint_style, text_hint_width);
+    ctx.text(CODE_HINT, Rect::new(PAD, y, CODE_WIDTH, code_height), hint_style, FAINT);
+    ctx.text(TEXT_HINT, Rect::new(text_left, y, text_hint_width, text_height), hint_style, FAINT);
+    y += code_height.max(text_height);
+
+    if d.too_long {
+        y += 8.0;
+        ctx.text("কোড ১২ অক্ষরের মধ্যে রাখুন।", Rect::new(PAD, y, width, 20.0), Style::new(12.5), ERROR_TEXT);
+        y += 20.0;
+    }
     if let Some(warning) = &d.warning {
         y += 10.0;
         let style = Style::new(12.5).wrap();
@@ -206,7 +240,7 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
     if d.list.is_empty() {
         let height = 70.0;
         card(ctx, PAD, y, width, height);
-        let empty = "এখনো কোনো শর্টকাট নেই।\nযেমন: asw → আসসালামু আলাইকুম";
+        let empty = "এখনো একটাও নেই।\nযেমন: asw → আসসালামু আলাইকুম";
         let style = Style::new(13.0).align(Align::Center).wrap();
         let text_height = ctx.height(empty, style, width - 28.0);
         ctx.text(empty, Rect::new(PAD + 14.0, y + (height - text_height) / 2.0, width - 28.0, text_height), style, DIM);
@@ -241,12 +275,6 @@ pub(super) fn draw(ctx: &mut Ctx, d: &Dialog) -> f32 {
         y += height;
     }
     y += 14.0;
-
-    let hint = "কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া (লেখার সময় সংখ্যা চাপলে তালিকা থেকে শব্দ বাছাই হয়)। কোডের ঘরে নুকতা নিজে থেকেই ইংরেজি লেখে। কোনো সারিতে ক্লিক করলে সেটা বদলানো যায়।";
-    let hint_style = Style::new(12.5).wrap();
-    let height = ctx.height(hint, hint_style, width);
-    ctx.text(hint, Rect::new(PAD, y, width, height), hint_style, DIM);
-    y += height + 14.0;
     ctx.text("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Rect::new(0.0, y, WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
     y + 18.0 + 18.0
 }
@@ -317,13 +345,33 @@ fn warning_dropped() -> bool {
 fn code_changed() {
     let Some(code) = with_app(|app| app.dialog.as_ref().map(|d| d.code)).flatten() else { return };
     let typed = window_text(code);
-    let kept: String = typed.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect();
+    let letters = |text: &str| -> String { text.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect() };
+    let kept = letters(&typed);
     if kept != typed {
+        // The caret stays where the dropped key was typed (a space mid-code used to send it to
+        // the end). EM_GETSEL's high word is the selection's end, in UTF-16 units.
+        let end = unsafe { SendMessageW(code, EM_GETSEL, None, None) }.0 as usize >> 16 & 0xFFFF;
+        let before: String = String::from_utf16_lossy(&typed.encode_utf16().take(end).collect::<Vec<_>>());
+        let caret = letters(&before).len();
         // Comes back here through EN_CHANGE.
-        return set_text(code, &kept);
+        set_text(code, &kept);
+        unsafe { SendMessageW(code, EM_SETSEL, Some(WPARAM(caret)), Some(LPARAM(caret as isize))) };
+        // A space, digit or sign was dropped (not just a capital lowered): say why. The next key
+        // takes the message away.
+        if kept.chars().count() != typed.chars().count() {
+            with_app(|app| {
+                if let Some(d) = app.dialog.as_mut() {
+                    d.warning = Some(LETTERS_ONLY.to_owned());
+                    d.pending = None;
+                }
+            });
+            refresh();
+        }
+        return;
     }
     with_app(|app| {
         if let Some(d) = app.dialog.as_mut() {
+            d.too_long = kept.chars().count() > nukta_riti::shortcuts::MAX_CODE;
             d.editing = d.list.iter().any(|(c, _)| *c == kept).then_some(kept);
             d.pending = None;
             d.warning = None;
@@ -336,6 +384,10 @@ fn code_changed() {
 pub(super) fn save() {
     let Some((code_box, text_box)) = with_app(|app| app.dialog.as_ref().map(|d| (d.code, d.text))).flatten() else { return };
     let (typed_code, typed_text) = (window_text(code_box), window_text(text_box));
+    // Too long: the red error under the box already says so.
+    if typed_code.chars().count() > nukta_riti::shortcuts::MAX_CODE {
+        return focus_code();
+    }
     let warn = |warning: String, pending: Option<String>| {
         with_app(|app| {
             if let Some(d) = app.dialog.as_mut() {
@@ -346,7 +398,7 @@ pub(super) fn save() {
         refresh();
     };
     let Some(code) = normalize_code(&typed_code) else {
-        return warn("কোড হবে ২ থেকে ১২টা ইংরেজি অক্ষর, সংখ্যা ছাড়া।".to_owned(), None);
+        return warn("কোডে অন্তত ২টা ইংরেজি অক্ষর দিন।".to_owned(), None);
     };
     let text = match normalize_text(&typed_text) {
         Ok(text) => text,
@@ -364,7 +416,7 @@ pub(super) fn save() {
     if !exists && !warned {
         if let Some(word) = dictionary_word(&code) {
             return warn(
-                format!("{code} দিয়ে অভিধানের শব্দ «{word}»-ও লেখা হয়। শর্টকাট করলে {word} লিখতে গেলে আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।"),
+                format!("{code} লিখলে «{word}» আসে। শর্টকাট করলে {word}-এর আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।"),
                 Some(code),
             );
         }

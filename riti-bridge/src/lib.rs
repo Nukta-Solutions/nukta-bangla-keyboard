@@ -1,14 +1,27 @@
 //! The static library the app links: riti's C API, plus a keycode lookup so Swift doesn't need to
-//! know riti's key numbering, and the shared smart-typing engine (docs/smart-typing-plan.md), which
-//! so far is the user's shortcuts.
+//! know riti's key numbering, and the shared smart-typing engine (docs/smart-typing-plan.md): the
+//! user's shortcuts, the pick memory, and what the keyboard learns.
 
 // riti's C functions live in a private module of the riti crate. Naming the crate here links it in,
 // and its `#[no_mangle]` functions end up in this static library as they are.
 extern crate riti;
 
+mod ffi;
+mod files;
+pub mod learning;
+pub mod picks;
 pub mod shortcuts;
+pub mod typos;
+
+use std::sync::OnceLock;
 
 use riti::keycodes::*;
+
+/// The dictionary riti uses (upodesh, about 159,000 words), loaded once, on first use.
+pub(crate) fn dictionary() -> &'static upodesh::avro::Suggest {
+    static DICTIONARY: OnceLock<upodesh::avro::Suggest> = OnceLock::new();
+    DICTIONARY.get_or_init(upodesh::avro::Suggest::new)
+}
 
 /// riti's keycode for a character typed on a US keyboard, or 0 if riti has no key for it.
 ///
@@ -66,8 +79,19 @@ fn keycode(ch: char) -> u16 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// An empty directory of its own for a test.
+    pub(crate) fn fresh_directory() -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!("nukta-bridge-tests-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
 
     #[test]
     fn letters_digits_and_symbols() {

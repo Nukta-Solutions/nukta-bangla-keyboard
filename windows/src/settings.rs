@@ -57,8 +57,8 @@ pub enum PopupPosition {
 /// How the suggestions are laid out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PopupDirection {
-    #[default]
     Vertical,
+    #[default]
     Horizontal,
 }
 
@@ -142,6 +142,11 @@ impl Settings {
         self.flag("colonIsBisarga", false)
     }
 
+    /// Count which word follows which. On unless turned off.
+    pub fn word_pairs(&self) -> bool {
+        self.flag("wordPairs", false)
+    }
+
     pub fn popup_position(&self) -> PopupPosition {
         match self.string("popupPosition") {
             Some("above") => PopupPosition::Above,
@@ -151,8 +156,8 @@ impl Settings {
 
     pub fn popup_direction(&self) -> PopupDirection {
         match self.string("popupDirection") {
-            Some("horizontal") => PopupDirection::Horizontal,
-            _ => PopupDirection::Vertical,
+            Some("vertical") => PopupDirection::Vertical,
+            _ => PopupDirection::Horizontal,
         }
     }
 
@@ -166,6 +171,12 @@ impl Settings {
         self.flag("autoUpdateCheck", true)
     }
 
+    /// ব্যবহারের ডাটা পাঠান: the anonymous usage statistics and crash reports
+    /// (docs/usage-stats-plan.md). On unless turned off (Asif, 2026-12-01). Nothing reads it yet.
+    pub fn send_usage_stats(&self) -> bool {
+        self.flag("sendUsageStats", true)
+    }
+
     pub fn phonetic_options(&self) -> PhoneticOptions {
         PhoneticOptions {
             mode: self.typing_mode(),
@@ -173,6 +184,7 @@ impl Settings {
             emoji: self.emoji(),
             english_word: self.english_word(),
             colon_is_bisarga: self.colon_is_bisarga(),
+            word_pairs: self.word_pairs(),
         }
     }
 
@@ -225,12 +237,22 @@ impl Settings {
         self.set("colonIsBisarga", on.into());
     }
 
+    /// Turned off, no pair is counted and (features 1 and 4) none suggests; those counted stay.
+    /// Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
+    pub fn set_word_pairs(&mut self, on: bool) {
+        self.set("wordPairs", on.into());
+    }
+
     pub fn set_toggle_sound(&mut self, on: bool) {
         self.set("toggleSound", on.into());
     }
 
     pub fn set_auto_update_check(&mut self, on: bool) {
         self.set("autoUpdateCheck", on.into());
+    }
+
+    pub fn set_send_usage_stats(&mut self, on: bool) {
+        self.set("sendUsageStats", on.into());
     }
 
     pub fn set_popup_position(&mut self, position: PopupPosition) {

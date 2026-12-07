@@ -7,11 +7,11 @@
 //! Bengali. Settings has two columns: the layout and typing mode on the left, suggestions and
 //! shortcuts on the right. With বিজয় only the layout shows, across the whole width: Bijoy uses
 //! none of the rest. Under the layout (and the typing mode), the update card: the daily check's
-//! switch and "এখনই খুঁজুন".
+//! switch and "এখনই দেখুন".
 //!
 //! The update dialog (`update-preview.html`) is a third window. The top bar opens it when its daily
 //! check finds a new version (`--update-background`: shown without taking the keyboard, so typing
-//! in the app underneath goes on); "এখনই খুঁজুন" opens it too. Its buttons wait a second before they
+//! in the app underneath goes on); "এখনই দেখুন" opens it too. Its buttons wait a second before they
 //! answer, and Enter and Space press none of them, so a keystroke meant for the app can't.
 //! ডাউনলোড fetches the installer right there, with a progress bar, and runs it (`/SILENT`); a
 //! release without one opens its GitHub page instead.
@@ -23,7 +23,10 @@
 //! NuktaBanglaSettings.exe --about    the about box
 //! NuktaBanglaSettings.exe --update   the update dialog, for what update.json last found
 //! NuktaBanglaSettings.exe --update-background   the same, without taking the keyboard
-//! NuktaBanglaSettings.exe --shortcuts          নিজের শর্টকাট: the user's shortcuts (app/shortcuts.rs)
+//! NuktaBanglaSettings.exe --learned            কিবোর্ড যা শিখেছে: what it learned (app/learned.rs)
+//! NuktaBanglaSettings.exe --shortcuts          আপনার শর্টকাট করা শব্দ: the user's shortcuts (app/shortcuts.rs)
+//! NuktaBanglaSettings.exe --bijoy-layout       বিজয় লেআউট: the keyboard drawn out (app/guide.rs)
+//! NuktaBanglaSettings.exe --phonetic-guide     ফোনেটিক গাইড: how to type phonetic (app/guide.rs)
 //! NuktaBanglaSettings.exe --enable   add নুকতা বাংলা to this user's keyboards
 //! NuktaBanglaSettings.exe --show-bar show the top bar from now on (after every install)
 //! NuktaBanglaSettings.exe --first-install   English, ফোনেটিক for F12, ফোনেটিক আগে typing
@@ -47,6 +50,10 @@ mod app {
     // Inline modules look in src/bin/app/: the dialog lives beside this file instead.
     #[path = "../settings/shortcuts.rs"]
     mod shortcuts;
+    #[path = "../settings/learned.rs"]
+    mod learned;
+    #[path = "../settings/guide.rs"]
+    mod guide;
 
     use std::cell::RefCell;
     use std::time::{Duration, Instant};
@@ -74,12 +81,15 @@ mod app {
     const ABOUT_CLASS: PCWSTR = w!("NuktaBanglaAbout");
     const UPDATE_CLASS: PCWSTR = w!("NuktaBanglaUpdate");
     const SHORTCUTS_CLASS: PCWSTR = w!("NuktaBanglaShortcuts");
+    const LEARNED_CLASS: PCWSTR = w!("NuktaBanglaLearned");
+    const BIJOY_CLASS: PCWSTR = w!("NuktaBanglaBijoyLayout");
+    const PHONETIC_CLASS: PCWSTR = w!("NuktaBanglaPhoneticGuide");
     /// Re-reads the settings file now and then: the layout can change from the top bar meanwhile.
     const WATCH_TIMER: usize = 1;
     /// The update dialog's buttons start answering a second after it opens.
     const GUARD_TIMER: usize = 2;
     const GUARD: Duration = Duration::from_millis(1000);
-    /// "এখনই খুঁজুন" got its answer: WPARAM is a `Check`.
+    /// "এখনই দেখুন" got its answer: WPARAM is a `Check`.
     const WM_CHECKED: u32 = WM_APP + 1;
     /// The installer's download: WPARAM is how far, in thousandths (`UNKNOWN` without a size).
     const WM_PROGRESS: u32 = WM_APP + 2;
@@ -136,9 +146,41 @@ mod app {
             "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
         ],
     };
+    const BOOK: Icon = Icon {
+        view: 24.0,
+        paths: &[
+            "M12 7v14",
+            "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+        ],
+    };
     const ZAP: Icon = Icon {
         view: 24.0,
         paths: &["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"],
+    };
+    const MESSAGE: Icon = Icon {
+        view: 24.0,
+        paths: &["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+    };
+    const LANGUAGES: Icon = Icon {
+        view: 24.0,
+        paths: &["m5 8 6 6", "m4 14 6-6 2-3", "M2 5h12", "M7 2h1", "m22 22-5-10-5 10", "M14 18h6"],
+    };
+    const POWER: Icon = Icon { view: 24.0, paths: &["M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04"] };
+    const INFO: Icon = Icon {
+        view: 24.0,
+        paths: &["M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z", "M12 16v-4", "M12 8h.01"],
+    };
+    const SLIDERS: Icon = Icon {
+        view: 24.0,
+        paths: &["M10 5H3", "M12 19H3", "M14 3v4", "M16 17v4", "M21 12h-9", "M21 19h-5", "M21 5h-7", "M8 10v4", "M8 12H3"],
+    };
+    const PANELS: Icon = Icon {
+        view: 24.0,
+        paths: &["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M3 9h18", "M9 21V9"],
+    };
+    const SPARKLES: Icon = Icon {
+        view: 24.0,
+        paths: &["M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"],
     };
     const COMMAND: Icon = Icon {
         view: 24.0,
@@ -147,9 +189,9 @@ mod app {
 
     const MODES: [(TypingMode, &str, &str); 3] = [
         (TypingMode::PhoneticFirst, "ফোনেটিক আগে",
-         "যেমন লিখবেন তেমন বসবে। তালিকা থেকে বাছা শব্দ পরের বার আগে আসবে।"),
-        (TypingMode::Smart, "স্মার্ট", "অভিধান থেকে মানানসই শব্দ বসবে (sonar → সোনার)।"),
-        (TypingMode::PhoneticOnly, "শুধু ফোনেটিক", "তালিকা ছাড়া, অক্ষর ধরে ধরে।"),
+         "যেমন লিখবেন, তেমন বসবে। যে শব্দ বাছবেন, পরের বার সেটা আগে আসবে।"),
+        (TypingMode::Smart, "স্মার্ট", "ঠিক বানানের শব্দ নিজেই বসে: sonar → সোনার"),
+        (TypingMode::PhoneticOnly, "শুধু ফোনেটিক", "শব্দের লিস্ট আসে না।"),
     ];
 
     /// What a click on a part of the settings window does.
@@ -166,12 +208,30 @@ mod app {
         Direction(PopupDirection),
         AutoUpdate,
         CheckNow,
+        /// মতামত দিন: the feedback page in the browser.
+        Feedback,
+        /// ব্যবহারের ডাটা পাঠান.
+        UsageStats,
+        /// প্রাইভেসি পলিসি, under ব্যবহারের ডাটা পাঠান: the website's privacy page.
+        Privacy,
+        /// কোন বোতামে কী / কীভাবে লিখবেন, under the layout switch.
+        OpenBijoyLayout,
+        OpenPhoneticGuide,
         /// সাজান…: opens the shortcuts dialog.
         OpenShortcuts,
         // The shortcuts dialog: its button, and a row or its × (by index in the list).
         SaveShortcut,
         EditShortcut(usize),
         RemoveShortcut(usize),
+        /// দেখুন…: opens the dialog of what the keyboard learned.
+        OpenLearned,
+        // That dialog: a row's ×, its buttons, and the answer to an import's question.
+        ForgetLearned(usize),
+        ExportLearned,
+        ImportLearned,
+        ForgetAll,
+        KeepMyShortcuts,
+        TakeFileShortcuts,
         // The update dialog.
         Download,
         Later,
@@ -185,6 +245,9 @@ mod app {
         About,
         Update,
         Shortcuts,
+        Learned,
+        BijoyLayout,
+        PhoneticGuide,
     }
 
     /// Where the update dialog's ডাউনলোড is.
@@ -198,7 +261,7 @@ mod app {
         NotStarted,
     }
 
-    /// Where "এখনই খুঁজুন" is.
+    /// Where "এখনই দেখুন" is.
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Check {
         Idle,
@@ -254,6 +317,10 @@ mod app {
         shortcut_count: usize,
         /// The shortcuts dialog's edit controls and state.
         dialog: Option<shortcuts::Dialog>,
+        /// How many new words have been learned, for the settings card.
+        learned_count: usize,
+        /// The state of the dialog of what the keyboard learned.
+        learned: Option<learned::State>,
     }
 
     thread_local! {
@@ -294,6 +361,9 @@ mod app {
             "--update" => run_window(Screen::Update, true),
             "--update-background" => run_window(Screen::Update, false),
             "--shortcuts" => run_window(Screen::Shortcuts, true),
+            "--learned" => run_window(Screen::Learned, true),
+            "--bijoy-layout" => run_window(Screen::BijoyLayout, true),
+            "--phonetic-guide" => run_window(Screen::PhoneticGuide, true),
             _ => run_window(Screen::Settings, true),
         }
     }
@@ -311,7 +381,10 @@ mod app {
             Screen::Settings => (SETTINGS_CLASS, "নুকতা বাংলা — সেটিংস", SETTINGS_WIDTH),
             Screen::About => (ABOUT_CLASS, "নুকতা বাংলা সম্পর্কে", ABOUT_WIDTH),
             Screen::Update => (UPDATE_CLASS, "নুকতা বাংলা আপডেট", UPDATE_WIDTH),
-            Screen::Shortcuts => (SHORTCUTS_CLASS, "নুকতা বাংলা — নিজের শর্টকাট", shortcuts::WIDTH),
+            Screen::Shortcuts => (SHORTCUTS_CLASS, "নুকতা বাংলা — আপনার শর্টকাট করা শব্দ", shortcuts::WIDTH),
+            Screen::Learned => (LEARNED_CLASS, "নুকতা বাংলা — কিবোর্ড যা শিখেছে", learned::WIDTH),
+            Screen::BijoyLayout => (BIJOY_CLASS, "নুকতা বাংলা — বিজয় লেআউট", guide::BIJOY_WIDTH),
+            Screen::PhoneticGuide => (PHONETIC_CLASS, "নুকতা বাংলা — ফোনেটিক গাইড", guide::PHONETIC_WIDTH),
         };
         unsafe {
             // One window of each: a second start brings the first forward.
@@ -352,7 +425,9 @@ mod app {
             let title = wide(title);
             let style = match screen {
                 Screen::Settings => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                Screen::About | Screen::Update => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+                Screen::About | Screen::Update | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide => {
+                    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU
+                }
                 // Its text boxes are child windows: drawing stays off them.
                 Screen::Shortcuts => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
             };
@@ -377,6 +452,8 @@ mod app {
                     view: 0.0, scroll: 0.0, drag: None,
                     release, check: Check::Idle, opened: Instant::now(), download: Download::Idle,
                     shortcuts, shortcut_count, dialog,
+                    learned_count: if screen == Screen::Settings { learned::learned_count() } else { 0 },
+                    learned: (screen == Screen::Learned).then(learned::State::new),
                 })
             });
 
@@ -403,8 +480,12 @@ mod app {
                 Screen::Update => {
                     SetTimer(Some(window), GUARD_TIMER, GUARD.as_millis() as u32, None);
                 }
-                Screen::About => {}
+                Screen::About | Screen::BijoyLayout | Screen::PhoneticGuide => {}
                 Screen::Shortcuts => shortcuts::focus_code(),
+                Screen::Learned => {
+                    // Typing in an app meanwhile learns more: shown as it happens.
+                    SetTimer(Some(window), WATCH_TIMER, 1000, None);
+                }
             }
 
             let mut message = MSG::default();
@@ -456,10 +537,13 @@ mod app {
         with_app(|app| {
             let mut ctx = Ctx { canvas: None, gfx: &app.gfx, hover: None, hits: Vec::new(), dy: 0.0 };
             let height = match app.screen {
-                Screen::Settings => draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count),
+                Screen::Settings => draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count, app.learned_count),
                 Screen::About => draw_about(&mut ctx, app.check),
                 Screen::Update => draw_update(&mut ctx, app.release.as_ref(), true, app.download),
                 Screen::Shortcuts => app.dialog.as_ref().map_or(400.0, |d| shortcuts::draw(&mut ctx, d)),
+                Screen::Learned => app.learned.as_ref().map_or(400.0, |state| learned::draw(&mut ctx, state)),
+                Screen::BijoyLayout => guide::draw_bijoy(&mut ctx),
+                Screen::PhoneticGuide => guide::draw_phonetic(&mut ctx),
             };
             app.height = height;
             height
@@ -473,6 +557,9 @@ mod app {
             Screen::About => ABOUT_WIDTH,
             Screen::Update => UPDATE_WIDTH,
             Screen::Shortcuts => shortcuts::WIDTH,
+            Screen::Learned => learned::WIDTH,
+            Screen::BijoyLayout => guide::BIJOY_WIDTH,
+            Screen::PhoneticGuide => guide::PHONETIC_WIDTH,
         }
     }
 
@@ -488,7 +575,7 @@ mod app {
         .unwrap_or(720.0);
         // Room for the title bar and frame.
         let mut limit = (work_height - 60.0).max(240.0);
-        if matches!(screen, Screen::Settings | Screen::Shortcuts) {
+        if matches!(screen, Screen::Settings | Screen::Shortcuts | Screen::Learned) {
             limit = limit.min(SETTINGS_MAX_HEIGHT);
         }
         let view = content.min(limit);
@@ -743,6 +830,15 @@ mod app {
             self.text(label, rect, Style::new(13.0).align(Align::Center), if enabled { INK } else { FAINT });
         }
 
+        /// A small button with an icon before its label (the head's guide button).
+        fn icon_button(&mut self, rect: Rect, label: &str, icon: &Icon, action: Action) {
+            let hovered = self.hit(rect, action);
+            self.fill(rect, 6.0, if hovered { BOX_HOVER } else { BOX });
+            self.outline(rect, 6.0, BORDER);
+            self.icon(icon, rect.left + 8.0, rect.top + (rect.height() - 14.0) / 2.0, 14.0, Color(0xFFFFFF, 0.8));
+            self.text(label, Rect::new(rect.left + 28.0, rect.top, rect.width() - 34.0, rect.height()), Style::new(12.0), INK);
+        }
+
         /// The button in the brand colour; faded until `enabled`.
         fn primary(&mut self, rect: Rect, label: &str, action: Action, enabled: bool) {
             let hovered = enabled && self.hit(rect, action);
@@ -781,34 +877,91 @@ mod app {
         }
     }
 
-    fn draw_settings(ctx: &mut Ctx, s: &Settings, check: Check, shortcut_count: usize) -> f32 {
-        let phonetic = s.layout() == Layout::Phonetic;
-        let mut y = 22.0;
+    /// The layout switch's width, in the head's right side.
+    const SWITCH_WIDTH: f32 = 360.0;
 
-        // The head: logo, name, version.
-        ctx.logo(PAD, y, 49.0);
-        ctx.text("নুকতা বাংলা", Rect::new(PAD + 63.0, y - 4.0, 400.0, 30.0), Style::new(21.0).weight(700), INK);
-        ctx.text(&format!("সেটিংস · সংস্করণ {}", bangla_version()), Rect::new(PAD + 63.0, y + 24.0, 400.0, 18.0), Style::new(13.0), DIM);
-        y += 37.0 + 20.0;
+    fn draw_settings(ctx: &mut Ctx, s: &Settings, check: Check, shortcut_count: usize, learned_count: usize) -> f32 {
+        let phonetic = s.layout() == Layout::Phonetic;
+        let top = 22.0;
+
+        // The head: logo, name and version on the left, the layout switch on the right.
+        ctx.logo(PAD, top, 49.0);
+        ctx.text("নুকতা বাংলা", Rect::new(PAD + 63.0, top - 4.0, 300.0, 30.0), Style::new(21.0).weight(700), INK);
+        ctx.text(&format!("সেটিংস · ভার্সন {}", bangla_version()), Rect::new(PAD + 63.0, top + 24.0, 300.0, 18.0), Style::new(13.0), DIM);
+        let switch_bottom = layout_switch(ctx, s.layout(), SETTINGS_WIDTH - PAD - SWITCH_WIDTH, top - 6.0, SWITCH_WIDTH);
+        let y = switch_bottom.max(top + 49.0) + 20.0;
 
         let full = SETTINGS_WIDTH - 2.0 * PAD;
         let column = (full - GAP) / 2.0;
         let left_width = if phonetic { column } else { full };
 
-        // Left: the layout.
-        let mut left_y = layout_card(ctx, s, PAD, y, left_width);
+        // Left (with Bijoy, the whole width): for both layouts, then the phonetic keys.
+        let mut left_y = general_card(ctx, s, PAD, y, left_width);
+        left_y = update_card(ctx, s, check, PAD, left_y + GAP, left_width);
+        left_y = feedback_card(ctx, s, PAD, left_y + GAP, left_width);
         let mut right_y = y;
         if phonetic {
-            left_y = typing_card(ctx, s, PAD, left_y + GAP, column);
+            left_y = keys_card(ctx, PAD, left_y + GAP, left_width);
+            // Right: how phonetic typing behaves.
             let right = PAD + column + GAP;
-            right_y = suggestions_card(ctx, s, right, y, column);
-            right_y = own_shortcuts_card(ctx, s, shortcut_count, right, right_y + GAP, column);
-            right_y = shortcuts_card(ctx, right, right_y + GAP, column);
+            right_y = typing_card(ctx, s, right, y, column);
+            right_y = list_card(ctx, s, right, right_y + GAP, column);
+            right_y = list_display_card(ctx, s, right, right_y + GAP, column);
+            right_y = your_data_card(ctx, s, shortcut_count, learned_count, right, right_y + GAP, column);
         }
-        left_y = update_card(ctx, s, check, PAD, left_y + GAP, left_width);
         let bottom = left_y.max(right_y) + 14.0;
-        ctx.text("পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়", Rect::new(0.0, bottom, SETTINGS_WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
+        ctx.text("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", Rect::new(0.0, bottom, SETTINGS_WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
         bottom + 18.0 + 18.0
+    }
+
+    /// ফোনেটিক / বিজয় in the head, each with its icon; under it the key that switches Bangla on and
+    /// off, and the picked layout's guide. Returns its bottom.
+    fn layout_switch(ctx: &mut Ctx, layout: Layout, x: f32, y: f32, width: f32) -> f32 {
+        let rect = Rect::new(x, y, width, 58.0);
+        ctx.fill(rect, 8.0, BOX);
+        ctx.outline(rect, 8.0, BORDER);
+        let inner = rect.inset(3.0);
+        let each = (inner.width() - 3.0) / 2.0;
+        // Phonetic first, Bijoy second.
+        let choices = [
+            (Layout::Phonetic, "ফোনেটিক", "ami → আমি", &LANGUAGES),
+            (Layout::Bijoy, "বিজয়", "চেনা বিজয়", &KEYBOARD),
+        ];
+        for (index, (value, title, sub, icon)) in choices.iter().enumerate() {
+            let part = Rect::new(inner.left + index as f32 * (each + 3.0), inner.top, each, inner.height());
+            let on = layout == *value;
+            let hovered = ctx.hit(part, Action::Layout(*value));
+            if on {
+                ctx.brand(part, 6.0);
+            } else if hovered {
+                ctx.fill(part, 6.0, BOX_HOVER);
+            }
+            // The icon on its tile, brighter on the picked layout.
+            let tile = Rect::new(part.left + 8.0, part.top + (part.height() - 34.0) / 2.0, 34.0, 34.0);
+            ctx.fill(tile, 8.0, Color(0xFFFFFF, if on { 0.18 } else { 0.06 }));
+            ctx.outline(tile, 8.0, if on { Color(0xFFFFFF, 0.22) } else { BORDER });
+            ctx.icon(icon, tile.left + 8.0, tile.top + 8.0, 18.0, if on { WHITE } else { INK });
+            let text_left = tile.right + 10.0;
+            let text_width = part.right - text_left - 6.0;
+            let top = part.top + (part.height() - 42.0) / 2.0;
+            ctx.text(title, Rect::new(text_left, top, text_width, 24.0), Style::new(15.0).weight(if on { 600 } else { 400 }), if on { WHITE } else { INK });
+            ctx.text(sub, Rect::new(text_left, top + 23.0, text_width, 18.0), Style::new(11.5), Color(0xFFFFFF, if on { 0.75 } else { 0.45 }));
+        }
+
+        let y = rect.bottom + 8.0;
+        let row = 28.0;
+        ctx.icon(&POWER, x + 2.0, y + (row - 13.0) / 2.0, 13.0, DIM);
+        let label = "বাংলা চালু/বন্ধ:";
+        let label_width = ctx.gfx.text_width(label, Style::new(12.0));
+        ctx.text(label, Rect::new(x + 21.0, y, label_width + 4.0, row), Style::new(12.0), DIM);
+        ctx.key("F12", x + 21.0 + label_width + 8.0, y + (row - 22.0) / 2.0);
+        let (guide, action) = match layout {
+            Layout::Bijoy => ("কোন বোতামে কী", Action::OpenBijoyLayout),
+            Layout::Phonetic => ("কীভাবে লিখবেন", Action::OpenPhoneticGuide),
+        };
+        let button_width = ctx.gfx.text_width(guide, Style::new(12.0)) + 40.0;
+        ctx.icon_button(Rect::new(x + width - button_width, y, button_width, row), guide, &INFO, action);
+        y + row
     }
 
     /// A card's background and border, drawn once its height is known.
@@ -827,32 +980,44 @@ mod app {
         bottom
     }
 
-    fn layout_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
-        let layout = s.layout();
+    /// A setting with a switch on its right: its title, with a line under it if `detail`. Returns
+    /// its bottom.
+    fn toggle_row(ctx: &mut Ctx, inner: f32, inner_width: f32, y: f32, title: &str, detail: Option<&str>, on: bool, action: Action) -> f32 {
+        let text_width = inner_width - 56.0;
+        match detail {
+            Some(detail) => {
+                ctx.text(title, Rect::new(inner, y, text_width, 22.0), Style::new(14.0), INK);
+                ctx.text(detail, Rect::new(inner, y + 22.0, text_width, 20.0), Style::new(12.5), DIM);
+                ctx.toggle(inner + inner_width - 40.0, y + 10.0, on, action);
+                y + 42.0
+            }
+            None => {
+                ctx.text(title, Rect::new(inner, y, text_width, 24.0), Style::new(14.0), INK);
+                ctx.toggle(inner + inner_width - 40.0, y + 1.0, on, action);
+                y + 24.0
+            }
+        }
+    }
+
+    /// The line between two settings in a card. Returns where the next one starts.
+    fn divider(ctx: &Ctx, inner: f32, inner_width: f32, y: f32) -> f32 {
+        ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
+        y + 10.0
+    }
+
+    /// Greys a card out: shown, but not for changing (the phonetic list's cards, with phonetic-only).
+    fn grey_out(ctx: &Ctx, x: f32, y: f32, width: f32, bottom: f32) {
+        ctx.fill(Rect::new(x, y, width, bottom - y), 10.0, Color(0x161110, 0.62));
+    }
+
+    /// সাধারণ সেটিংস, for both layouts.
+    fn general_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
         let sound = s.toggle_sound();
         with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&KEYBOARD, "কিবোর্ড লেআউট", inner, y + CARD_PAD, inner_width);
-            ctx.segments(
-                Rect::new(inner, y, inner_width, 54.0),
-                &[
-                    ("বিজয়", Some("চেনা বিজয় লেআউট"), Action::Layout(Layout::Bijoy), layout == Layout::Bijoy),
-                    ("ফোনেটিক", Some("ami → আমি"), Action::Layout(Layout::Phonetic), layout == Layout::Phonetic),
-                ],
-            );
-            y += 54.0 + 10.0;
-            let hint = "বাংলা চালু/বন্ধ: F12, বা টপ বারের নু লোগোতে ক্লিক।";
-            let style = Style::new(12.5).wrap();
-            let height = ctx.height(hint, style, inner_width);
-            ctx.text(hint, Rect::new(inner, y, inner_width, height), style, DIM);
-            y += height + 10.0;
-            ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
-            y += 10.0;
-            ctx.text("টগল সাউন্ড", Rect::new(inner, y, inner_width - 56.0, 22.0), Style::new(14.0), INK);
-            ctx.text("চালু/বন্ধ করলে ছোট একটা শব্দ", Rect::new(inner, y + 22.0, inner_width - 56.0, 20.0), Style::new(12.5), DIM);
-            ctx.toggle(inner + inner_width - 40.0, y + 10.0, sound, Action::ToggleSound);
-            y + 42.0
+            let y = ctx.heading(&SLIDERS, "সাধারণ সেটিংস", inner, y + CARD_PAD, inner_width);
+            toggle_row(ctx, inner, inner_width, y, "চালু/বন্ধের শব্দ", Some("বাংলা চালু বা বন্ধ হলে টুং করে বাজে"), sound, Action::ToggleSound)
         })
     }
 
@@ -862,7 +1027,7 @@ mod app {
         with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&TYPE, "টাইপিং মোড", inner, y + CARD_PAD, inner_width);
+            let mut y = ctx.heading(&TYPE, "লেখার ধরন", inner, y + CARD_PAD, inner_width);
             for (index, (value, title, detail)) in MODES.iter().enumerate() {
                 let text_left = inner + 14.0 + 16.0 + 12.0;
                 let text_width = inner_width - (text_left - inner) - 14.0;
@@ -883,22 +1048,22 @@ mod app {
                 ctx.text(title, Rect::new(text_left, y + 10.0, text_width, 24.0), title_style, INK);
                 if index == 0 {
                     let after = ctx.gfx.text_width(title, title_style) + 8.0;
-                    ctx.text("প্রস্তাবিত", Rect::new(text_left + after, y + 11.0, 120.0, 24.0), Style::new(12.0), ORANGE);
+                    ctx.text("পরামর্শ", Rect::new(text_left + after, y + 11.0, 120.0, 24.0), Style::new(12.0), ORANGE);
                 }
                 ctx.text(detail, Rect::new(text_left, y + 12.0 + 22.0 + 3.0, text_width, detail_height), detail_style, DIM);
                 y = rect.bottom + 8.0;
             }
 
-            // The colon.
+            // What : types.
             y += 4.0;
             ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
             y += 13.0;
             let seg_width = 190.0;
             let label_width = inner_width - seg_width - 16.0;
-            let detail = "কোলন বাছলেও তালিকায় দুঃখ (dukho) পাবেন।";
+            let detail = "দুঃখ-র মতো শব্দ লিস্টে সবসময় পাবেন।";
             let detail_style = Style::new(12.5).wrap();
             let detail_height = ctx.height(detail, detail_style, label_width);
-            ctx.text("কোলন (:) চাপলে", Rect::new(inner, y, label_width, 22.0), Style::new(14.0), INK);
+            ctx.text(": চাপলে কী বসবে", Rect::new(inner, y, label_width, 22.0), Style::new(14.0), INK);
             ctx.text(detail, Rect::new(inner, y + 24.0, label_width, detail_height), detail_style, DIM);
             let block = 24.0 + detail_height;
             ctx.segments(
@@ -909,141 +1074,173 @@ mod app {
         })
     }
 
-    fn suggestions_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
-        // Phonetic-only has no list: these don't apply to it.
+    /// শব্দের লিস্ট: what the list offers. Phonetic-only has no list, so these don't apply to it.
+    fn list_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
         let enabled = s.typing_mode() != TypingMode::PhoneticOnly;
         let toggles = [
-            ("অটোকারেক্ট", "চেনা ভুল বানান ঠিক করে", s.autocorrect(), Action::Autocorrect),
+            ("অটোকারেক্ট", "ভুল বানান ঠিক করে দেখায়", s.autocorrect(), Action::Autocorrect),
             ("ইমোজি", "হাসি → 😄", s.emoji(), Action::Emoji),
-            ("ইংরেজি শব্দ", "ইংরেজি শব্দটিও তালিকায় থাকে", s.english_word(), Action::EnglishWord),
+            ("ইংরেজি শব্দ", "ইংরেজিটাও লিস্টে থাকে: ami", s.english_word(), Action::EnglishWord),
         ];
-        let position = s.popup_position();
-        let direction = s.popup_direction();
         let bottom = with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&LIST, "সাজেশন", inner, y + CARD_PAD, inner_width);
+            let mut y = ctx.heading(&LIST, "শব্দের লিস্ট", inner, y + CARD_PAD, inner_width);
             let hits_before = ctx.hits.len();
             for (index, (title, detail, on, action)) in toggles.iter().enumerate() {
                 if index > 0 {
-                    ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
-                    y += 10.0;
+                    y = divider(ctx, inner, inner_width, y);
                 }
-                ctx.text(title, Rect::new(inner, y, inner_width - 56.0, 22.0), Style::new(14.0), INK);
-                ctx.text(detail, Rect::new(inner, y + 22.0, inner_width - 56.0, 20.0), Style::new(12.5), DIM);
-                ctx.toggle(inner + inner_width - 40.0, y + 10.0, *on, *action);
-                y += 42.0 + 10.0;
-            }
-            let seg_width = 190.0;
-            let rows: [(&str, [(&str, Option<&str>, Action, bool); 2]); 2] = [
-                ("তালিকার জায়গা", [
-                    ("লেখার নিচে", None, Action::Position(PopupPosition::Below), position == PopupPosition::Below),
-                    ("লেখার উপরে", None, Action::Position(PopupPosition::Above), position == PopupPosition::Above),
-                ]),
-                ("সাজানো", [
-                    ("উপর-নিচে", None, Action::Direction(PopupDirection::Vertical), direction == PopupDirection::Vertical),
-                    ("পাশাপাশি", None, Action::Direction(PopupDirection::Horizontal), direction == PopupDirection::Horizontal),
-                ]),
-            ];
-            for (label, choices) in rows {
-                ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
-                y += 10.0;
-                ctx.text(label, Rect::new(inner, y, inner_width - seg_width - 16.0, 36.0), Style::new(14.0), INK);
-                ctx.segments(Rect::new(inner + inner_width - seg_width, y, seg_width, 36.0), &choices);
-                y += 36.0 + 10.0;
+                y = toggle_row(ctx, inner, inner_width, y, title, Some(detail), *on, *action) + 10.0;
             }
             if !enabled {
-                // Shown, but not for changing.
                 ctx.hits.truncate(hits_before);
             }
             y - 10.0
         });
         if !enabled {
-            ctx.fill(Rect::new(x, y, width, bottom - y), 10.0, Color(0x161110, 0.62));
+            grey_out(ctx, x, y, width, bottom);
         }
         bottom
     }
 
-    /// নিজের শর্টকাট: how many, and সাজান…, which opens their dialog.
-    fn own_shortcuts_card(ctx: &mut Ctx, s: &Settings, count: usize, x: f32, y: f32, width: f32) -> f32 {
-        // Phonetic-only has no list, so no shortcuts either.
+    /// লিস্ট দেখানো: where the list shows and how it is laid out.
+    fn list_display_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
         let enabled = s.typing_mode() != TypingMode::PhoneticOnly;
-        let how_many = if count == 0 {
-            "এখনো কোনো শর্টকাট নেই।".to_owned()
-        } else {
-            format!("{}টা শর্টকাট আছে।", update::bangla_digits(&count.to_string()))
-        };
-        let summary = format!("ছোট কোড লিখলে পুরো লেখাটা তালিকার প্রথমে আসে: asw → আসসালামু আলাইকুম। {how_many}");
+        let position = s.popup_position();
+        let direction = s.popup_direction();
         let bottom = with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let y = ctx.heading(&ZAP, "নিজের শর্টকাট", inner, y + CARD_PAD, inner_width);
-            let label = "সাজান…";
-            let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 28.0;
-            let text_width = inner_width - button_width - 16.0;
-            let style = Style::new(12.5).wrap();
-            let height = ctx.height(&summary, style, text_width);
-            let row = height.max(34.0);
-            ctx.text(&summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
-            let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
-            ctx.button(button, label, Action::OpenShortcuts, enabled);
-            y + row
+            let mut y = ctx.heading(&PANELS, "লিস্ট দেখানো", inner, y + CARD_PAD, inner_width);
+            let hits_before = ctx.hits.len();
+            let seg_width = 190.0;
+            let rows: [(&str, [(&str, Option<&str>, Action, bool); 2]); 2] = [
+                ("লিস্টের জায়গা", [
+                    ("লেখার নিচে", None, Action::Position(PopupPosition::Below), position == PopupPosition::Below),
+                    ("লেখার উপরে", None, Action::Position(PopupPosition::Above), position == PopupPosition::Above),
+                ]),
+                ("লিস্ট সাজানো", [
+                    ("উপর-নিচে", None, Action::Direction(PopupDirection::Vertical), direction == PopupDirection::Vertical),
+                    ("পাশাপাশি", None, Action::Direction(PopupDirection::Horizontal), direction == PopupDirection::Horizontal),
+                ]),
+            ];
+            for (index, (label, choices)) in rows.iter().enumerate() {
+                if index > 0 {
+                    y = divider(ctx, inner, inner_width, y);
+                }
+                ctx.text(label, Rect::new(inner, y, inner_width - seg_width - 16.0, 36.0), Style::new(14.0), INK);
+                ctx.segments(Rect::new(inner + inner_width - seg_width, y, seg_width, 36.0), choices);
+                y += 36.0 + 10.0;
+            }
+            if !enabled {
+                ctx.hits.truncate(hits_before);
+            }
+            y - 10.0
         });
         if !enabled {
-            ctx.fill(Rect::new(x, y, width, bottom - y), 10.0, Color(0x161110, 0.62));
+            grey_out(ctx, x, y, width, bottom);
         }
         bottom
     }
 
-    fn shortcuts_card(ctx: &mut Ctx, x: f32, y: f32, width: f32) -> f32 {
+    /// আপনার ডাটা: the user's shortcuts and what the keyboard learned, each with its own window.
+    fn your_data_card(ctx: &mut Ctx, s: &Settings, shortcut_count: usize, learned_count: usize, x: f32, y: f32, width: f32) -> f32 {
+        // Both come from typing with a list: not in phonetic-only.
+        let enabled = s.typing_mode() != TypingMode::PhoneticOnly;
+        let count = |n: usize, none: &str, some: &str| {
+            if n == 0 { none.to_owned() } else { format!("{}{some}", update::bangla_digits(&n.to_string())) }
+        };
+        let parts = [
+            (
+                &ZAP,
+                "আপনার শর্টকাট করা শব্দ",
+                format!("ছোট করে লিখলে পুরোটা আসে: asw → আসসালামু আলাইকুম। {}", count(shortcut_count, "এখনো একটাও নেই।", "টা আছে।")),
+                "যোগ করুন…",
+                Action::OpenShortcuts,
+            ),
+            (
+                &SPARKLES,
+                "কিবোর্ড যা শিখেছে",
+                format!("নতুন শব্দ দুবার লিখলে মনে রাখে: raf → রাফসান। {}", count(learned_count, "এখনো কিছু শেখেনি।", "টা শিখেছে।")),
+                "দেখুন…",
+                Action::OpenLearned,
+            ),
+        ];
+        let bottom = with_card(ctx, x, y, width, |ctx| {
+            let inner = x + CARD_PAD;
+            let inner_width = width - 2.0 * CARD_PAD;
+            let mut y = ctx.heading(&BOOK, "আপনার ডাটা", inner, y + CARD_PAD, inner_width);
+            for (index, (icon, title, summary, label, action)) in parts.iter().enumerate() {
+                if index > 0 {
+                    y = divider(ctx, inner, inner_width, y + 12.0) + 2.0;
+                }
+                ctx.icon(icon, inner, y + 4.0, 14.0, Color(0xFFFFFF, 0.75));
+                ctx.text(title, Rect::new(inner + 20.0, y, inner_width - 20.0, 22.0), Style::new(14.0), INK);
+                y += 22.0 + 4.0;
+                let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 28.0;
+                let text_width = inner_width - button_width - 16.0;
+                let style = Style::new(12.5).wrap();
+                let height = ctx.height(summary, style, text_width);
+                let row = height.max(34.0);
+                ctx.text(summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
+                let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
+                ctx.button(button, label, *action, enabled);
+                y += row;
+            }
+            y
+        });
+        if !enabled {
+            grey_out(ctx, x, y, width, bottom);
+        }
+        bottom
+    }
+
+    /// দরকারি শর্টকাট: the keys, to read (phonetic only).
+    fn keys_card(ctx: &mut Ctx, x: f32, y: f32, width: f32) -> f32 {
         // Keys, with "বা" / "থেকে" / "+" between them.
         type Row = (&'static [&'static str], &'static str);
-        const ALWAYS: [Row; 1] = [(&["F12"], "বাংলা চালু বা বন্ধ")];
-        const TYPING: [Row; 6] = [
-            (&["Space"], "শব্দ বসবে, সাথে স্পেস"),
-            (&["Enter"], "শব্দ বসবে, নতুন লাইন নয়"),
-            (&["↑", "↓", "বা", "Tab"], "অন্য শব্দ বাছাই"),
-            (&["1", "থেকে", "9"], "ওই নম্বরের শব্দ বসবে"),
-            (&["Esc"], "শব্দ বাতিল"),
-            (&["Ctrl", "+", "Backspace"], "পুরো শব্দ মুছবে"),
+        const ROWS: [Row; 7] = [
+            (&["F12"], "বাংলা চালু বা বন্ধ"),
+            (&["Space"], "শব্দ বসে, সাথে স্পেস"),
+            (&["Enter"], "শব্দ বসে, লাইন বদলায় না"),
+            (&["↑", "↓", "বা", "Tab"], "অন্য শব্দে যায়"),
+            (&["1", "থেকে", "9"], "ওই নম্বরের শব্দ বসে"),
+            (&["Esc"], "লেখাটা বাতিল"),
+            (&["Ctrl", "+", "Backspace"], "পুরো শব্দ মোছে"),
         ];
         with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&COMMAND, "শর্টকাট", inner, y + CARD_PAD, inner_width);
+            let mut y = ctx.heading(&COMMAND, "দরকারি শর্টকাট", inner, y + CARD_PAD, inner_width);
             let keys_width = 150.0;
-            for (heading, rows) in [("সবসময়", &ALWAYS[..]), ("ফোনেটিকে তালিকা খোলা থাকলে", &TYPING[..])] {
-                ctx.text(heading, Rect::new(inner, y - 2.0, inner_width, 18.0), Style::new(12.0).weight(600), ORANGE);
-                y += 18.0 + 8.0;
-                for (keys, meaning) in rows {
-                    // Right-aligned in the keys column: measure first.
-                    let joiners = ["বা", "থেকে", "+"];
-                    let widths: Vec<f32> = keys
-                        .iter()
-                        .map(|k| {
-                            if joiners.contains(k) {
-                                ctx.gfx.text_width(k, Style::new(11.5)) + 6.0
-                            } else {
-                                ctx.gfx.text_width(k, Style::new(12.0)) + 14.0
-                            }
-                        })
-                        .collect();
-                    let total: f32 = widths.iter().sum::<f32>() + 4.0 * (keys.len() as f32 - 1.0);
-                    let mut kx = inner + keys_width - total;
-                    for (key, w) in keys.iter().zip(&widths) {
-                        if joiners.contains(key) {
-                            ctx.text(key, Rect::new(kx, y, *w, 22.0), Style::new(11.5).align(Align::Center), DIM);
+            let joiners = ["বা", "থেকে", "+"];
+            for (keys, meaning) in ROWS {
+                // Right-aligned in the keys column: measure first.
+                let widths: Vec<f32> = keys
+                    .iter()
+                    .map(|k| {
+                        if joiners.contains(k) {
+                            ctx.gfx.text_width(k, Style::new(11.5)) + 6.0
                         } else {
-                            ctx.key(key, kx, y);
+                            ctx.gfx.text_width(k, Style::new(12.0)) + 14.0
                         }
-                        kx += w + 4.0;
+                    })
+                    .collect();
+                let total: f32 = widths.iter().sum::<f32>() + 4.0 * (keys.len() as f32 - 1.0);
+                let mut kx = inner + keys_width - total;
+                for (key, w) in keys.iter().zip(&widths) {
+                    if joiners.contains(key) {
+                        ctx.text(key, Rect::new(kx, y, *w, 22.0), Style::new(11.5).align(Align::Center), DIM);
+                    } else {
+                        ctx.key(key, kx, y);
                     }
-                    ctx.text(meaning, Rect::new(inner + keys_width + 14.0, y, inner_width - keys_width - 14.0, 22.0), Style::new(13.0), Color(0xFFFFFF, 0.78));
-                    y += 22.0 + 9.0;
+                    kx += w + 4.0;
                 }
-                y += 6.0;
+                ctx.text(meaning, Rect::new(inner + keys_width + 14.0, y, inner_width - keys_width - 14.0, 22.0), Style::new(13.0), Color(0xFFFFFF, 0.78));
+                y += 22.0 + 9.0;
             }
-            y - 15.0
+            y - 9.0
         })
     }
 
@@ -1052,27 +1249,78 @@ mod app {
         with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&REFRESH, "আপডেট", inner, y + CARD_PAD, inner_width);
-            ctx.text("নিজে থেকে আপডেট খুঁজুন", Rect::new(inner, y, inner_width - 56.0, 22.0), Style::new(14.0), INK);
-            ctx.text("দিনে একবার নতুন সংস্করণ দেখে", Rect::new(inner, y + 22.0, inner_width - 56.0, 20.0), Style::new(12.5), DIM);
-            ctx.toggle(inner + inner_width - 40.0, y + 10.0, auto, Action::AutoUpdate);
-            y += 42.0 + 10.0;
-            ctx.fill(Rect::new(inner, y, inner_width, 1.0), 0.0, BORDER);
-            check_row(ctx, check, inner, y + 10.0, inner_width)
+            let y = ctx.heading(&REFRESH, "আপডেট", inner, y + CARD_PAD, inner_width);
+            let y = toggle_row(ctx, inner, inner_width, y, "অটোমেটিক আপডেট", None, auto, Action::AutoUpdate) + 12.0;
+            let y = divider(ctx, inner, inner_width, y);
+            check_row(ctx, check, inner, y, inner_width)
         })
     }
 
-    /// What "এখনই খুঁজুন" last found, with the button beside it (in the update card and in About).
+    /// The website's privacy page (ব্যবহারের ডাটা পাঠান: what is sent).
+    const PRIVACY_URL: &str = "https://www.nuktasolutions.com/nukta-bangla-keyboard/privacy";
+
+    /// সমস্যা বা মতামত: মতামত দিন opens the website's feedback form; and the usage statistics
+    /// switch, with the privacy policy.
+    fn feedback_card(ctx: &mut Ctx, s: &Settings, x: f32, y: f32, width: f32) -> f32 {
+        let stats = s.send_usage_stats();
+        with_card(ctx, x, y, width, |ctx| {
+            let inner = x + CARD_PAD;
+            let inner_width = width - 2.0 * CARD_PAD;
+            let y = ctx.heading(&MESSAGE, "সমস্যা বা মতামত", inner, y + CARD_PAD, inner_width);
+            let summary = "সমস্যা বা পরামর্শ থাকলে আমাদের জানান।";
+            let label = "মতামত দিন";
+            let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 32.0;
+            let text_width = inner_width - button_width - 16.0;
+            let style = Style::new(12.5).wrap();
+            let height = ctx.height(summary, style, text_width);
+            let row = height.max(34.0);
+            ctx.text(summary, Rect::new(inner, y + (row - height) / 2.0, text_width, height), style, DIM);
+            let button = Rect::new(inner + inner_width - button_width, y + (row - 34.0) / 2.0, button_width, 34.0);
+            ctx.button(button, label, Action::Feedback, true);
+            let y = divider(ctx, inner, inner_width, y + row + 12.0);
+
+            // ব্যবহারের ডাটা পাঠান, with the privacy policy as an underlined link after its line (on
+            // a line of its own when the two don't fit together).
+            let text_width = inner_width - 56.0;
+            ctx.text("ব্যবহারের ডাটা পাঠান", Rect::new(inner, y, text_width, 22.0), Style::new(14.0), INK);
+            let detail = "কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে।";
+            let link = "প্রাইভেসি পলিসি";
+            let line = Style::new(12.5);
+            let detail_width = ctx.gfx.text_width(detail, line);
+            let link_width = ctx.gfx.text_width(link, line) + 2.0;
+            ctx.text(detail, Rect::new(inner, y + 22.0, text_width, 20.0), line, DIM);
+            let (link_x, link_y) = if detail_width + 6.0 + link_width <= text_width {
+                (inner + detail_width + 6.0, y + 22.0)
+            } else {
+                (inner, y + 42.0)
+            };
+            let link_rect = Rect::new(link_x, link_y, link_width, 20.0);
+            let hovered = ctx.hit(link_rect, Action::Privacy);
+            ctx.text(link, link_rect, line, INK);
+            ctx.fill(Rect::new(link_x, link_y + 17.0, link_width - 2.0, 1.0), 0.0, Color(0xFFFFFF, if hovered { 0.85 } else { 0.4 }));
+            let block = link_y + 20.0 - y;
+            ctx.toggle(inner + inner_width - 40.0, y + (block - 22.0) / 2.0, stats, Action::UsageStats);
+            y + block
+        })
+    }
+
+    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link:
+    /// the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ).
+    fn feedback_url() -> String {
+        format!("https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?v={}&os=windows", update::CURRENT)
+    }
+
+    /// What "এখনই দেখুন" last found, with the button beside it (in the update card and in About).
     /// Returns its bottom.
     fn check_row(ctx: &mut Ctx, check: Check, inner: f32, y: f32, inner_width: f32) -> f32 {
         let (status, color) = match check {
-            Check::Idle => (format!("এখন আছে সংস্করণ {}", bangla_version()), DIM),
-            Check::Checking => ("খোঁজা হচ্ছে…".to_owned(), DIM),
-            Check::Latest => ("সর্বশেষ সংস্করণই আছে।".to_owned(), INK),
-            Check::Found => ("নতুন সংস্করণ পাওয়া গেছে।".to_owned(), ORANGE),
-            Check::Failed => ("খোঁজা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।".to_owned(), DIM),
+            Check::Idle => (format!("এখন ভার্সন {}", bangla_version()), DIM),
+            Check::Checking => ("দেখা হচ্ছে…".to_owned(), DIM),
+            Check::Latest => ("এটাই নতুন ভার্সন।".to_owned(), INK),
+            Check::Found => ("নতুন ভার্সন এসেছে।".to_owned(), ORANGE),
+            Check::Failed => ("দেখা গেল না। ইন্টারনেট চালু করে আবার চেষ্টা করুন।".to_owned(), DIM),
         };
-        let label = "এখনই খুঁজুন";
+        let label = "এখনই দেখুন";
         let button_width = ctx.gfx.text_width(label, Style::new(13.0)) + 32.0;
         let status_width = inner_width - button_width - 16.0;
         let status_style = Style::new(12.5).wrap();
@@ -1099,7 +1347,7 @@ mod app {
         }
         let text_left = pad + 62.0 + 16.0;
         let text_width = w - text_left - pad;
-        ctx.text("নতুন সংস্করণ এসেছে", Rect::new(text_left, y - 1.0, text_width, 28.0), Style::new(19.0).weight(700), INK);
+        ctx.text("নতুন ভার্সন এসেছে", Rect::new(text_left, y - 1.0, text_width, 28.0), Style::new(19.0).weight(700), INK);
         let yours = format!("আপনার: {}", bangla_version());
         let yours_width = ctx.gfx.text_width(&yours, Style::new(13.0));
         ctx.text(&yours, Rect::new(text_left, y + 27.0, yours_width + 2.0, 20.0), Style::new(13.0), DIM);
@@ -1175,7 +1423,7 @@ mod app {
         }
 
         // The buttons. None is the default: Enter and Space press nothing here.
-        let skip = "এই সংস্করণ বাদ দিন";
+        let skip = "এই ভার্সন বাদ দিন";
         let skip_width = ctx.gfx.text_width(skip, Style::new(13.0)) + 8.0;
         let hovered = ready && ctx.hit(Rect::new(pad - 4.0, y, skip_width, 34.0), Action::Skip);
         ctx.text(skip, Rect::new(pad, y, skip_width, 34.0), Style::new(13.0), if hovered { INK } else { DIM });
@@ -1201,7 +1449,7 @@ mod app {
         y += 70.0 + 16.0;
         ctx.text("নুকতা বাংলা", Rect::new(0.0, y, w, 34.0), Style::new(24.0).weight(700).align(Align::Center), INK);
         y += 34.0;
-        ctx.text(&format!("সংস্করণ {}", bangla_version()), Rect::new(0.0, y, w, 20.0), Style::new(13.0).align(Align::Center), DIM);
+        ctx.text(&format!("ভার্সন {}", bangla_version()), Rect::new(0.0, y, w, 20.0), Style::new(13.0).align(Align::Center), DIM);
         y += 20.0 + 14.0;
         let tagline = "বিজয় লেআউট আর ফোনেটিক টাইপিং, ইউনিকোডে। সব অ্যাপে, একই নিয়মে।";
         let style = Style::new(14.0).align(Align::Center).wrap();
@@ -1225,7 +1473,7 @@ mod app {
         let left = 28.0;
         let card_width = w - 2.0 * left;
 
-        // Updates: "এখনই খুঁজুন" right here (the daily check's switch stays in সেটিংস).
+        // Updates: "এখনই দেখুন" right here (the daily check's switch stays in সেটিংস).
         y = with_card(ctx, left, y, card_width, |ctx| {
             let inner = left + 14.0;
             let inner_width = card_width - 28.0;
@@ -1264,10 +1512,25 @@ mod app {
     fn act(action: Action) {
         match action {
             Action::CheckNow => return check_now(),
+            Action::Feedback => return open_url(&feedback_url()),
+            Action::Privacy => return open_url(PRIVACY_URL),
             Action::OpenShortcuts => return run_self("--shortcuts"),
+            Action::OpenBijoyLayout => return run_self("--bijoy-layout"),
+            Action::OpenPhoneticGuide => return run_self("--phonetic-guide"),
             Action::SaveShortcut => return shortcuts::save(),
             Action::EditShortcut(index) => return shortcuts::edit(index),
             Action::RemoveShortcut(index) => return shortcuts::remove(index),
+            Action::OpenLearned => return run_self("--learned"),
+            Action::ForgetLearned(index) => return learned::forget_word(index),
+            Action::ForgetAll => return learned::forget_all(),
+            Action::KeepMyShortcuts => return learned::resolve(false),
+            Action::TakeFileShortcuts => return learned::resolve(true),
+            Action::ExportLearned | Action::ImportLearned => {
+                if let Some(window) = with_app(|app| app.window) {
+                    if action == Action::ExportLearned { learned::export(window) } else { learned::import(window) }
+                }
+                return;
+            }
             Action::Download | Action::Later | Action::Skip | Action::ReleasePage => return update_choice(action),
             _ => {}
         }
@@ -1295,6 +1558,10 @@ mod app {
                 }
                 Action::Position(position) => s.set_popup_position(position),
                 Action::Direction(direction) => s.set_popup_direction(direction),
+                Action::UsageStats => {
+                    let on = s.send_usage_stats();
+                    s.set_send_usage_stats(!on)
+                }
                 Action::AutoUpdate => {
                     let on = s.auto_update_check();
                     s.set_auto_update_check(!on)
@@ -1322,7 +1589,7 @@ mod app {
         }
     }
 
-    /// "এখনই খুঁজুন": asks GitHub now, whatever the daily check last did; the answer comes back as
+    /// "এখনই দেখুন": asks GitHub now, whatever the daily check last did; the answer comes back as
     /// `WM_CHECKED`.
     fn check_now() {
         let Some(window) = with_app(|app| {
@@ -1353,7 +1620,7 @@ mod app {
         });
     }
 
-    /// The answer to "এখনই খুঁজুন". A new version opens the update dialog, even one skipped before:
+    /// The answer to "এখনই দেখুন". A new version opens the update dialog, even one skipped before:
     /// the user asked.
     fn checked(check: Check) {
         with_app(|app| app.check = check);
@@ -1495,15 +1762,26 @@ mod app {
                         let mut ctx = Ctx { canvas: Some(canvas), gfx: &app.gfx, hover: app.hover, hits: Vec::new(), dy: app.scroll };
                         match app.screen {
                             Screen::Settings => {
-                                draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count);
+                                draw_settings(&mut ctx, &app.settings, app.check, app.shortcut_count, app.learned_count);
                             }
                             Screen::Shortcuts => {
                                 if let Some(d) = app.dialog.as_ref() {
                                     shortcuts::draw(&mut ctx, d);
                                 }
                             }
+                            Screen::Learned => {
+                                if let Some(state) = app.learned.as_ref() {
+                                    learned::draw(&mut ctx, state);
+                                }
+                            }
                             Screen::About => {
                                 draw_about(&mut ctx, app.check);
+                            }
+                            Screen::BijoyLayout => {
+                                guide::draw_bijoy(&mut ctx);
+                            }
+                            Screen::PhoneticGuide => {
+                                guide::draw_phonetic(&mut ctx);
                             }
                             Screen::Update => {
                                 draw_update(&mut ctx, app.release.as_ref(), app.opened.elapsed() >= GUARD, app.download);
@@ -1596,7 +1874,7 @@ mod app {
             WM_KEYDOWN if wparam.0 as u16 == VK_ESCAPE.0 => {
                 // Esc closes the About box; in the update dialog it is "পরে".
                 match with_app(|app| app.screen) {
-                    Some(Screen::About | Screen::Shortcuts) => unsafe {
+                    Some(Screen::About | Screen::Shortcuts | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide) => unsafe {
                         let _ = DestroyWindow(window);
                     },
                     Some(Screen::Update) if !guarded() => update_choice(Action::Later),
@@ -1651,9 +1929,13 @@ mod app {
                 let changed = with_app(|app| {
                     let count = app.shortcuts.all().len();
                     let shortcuts_changed = std::mem::replace(&mut app.shortcut_count, count) != count;
-                    app.settings.reload_if_changed() || shortcuts_changed
+                    let learned = if app.screen == Screen::Settings { learned::learned_count() } else { app.learned_count };
+                    let learned_changed = std::mem::replace(&mut app.learned_count, learned) != learned;
+                    app.settings.reload_if_changed() || shortcuts_changed || learned_changed
                 });
-                if changed.unwrap_or(false) {
+                // The dialog of what the keyboard learned: typing in an app meanwhile learns more.
+                let learned_changed = learned::reload_if_changed();
+                if changed.unwrap_or(false) || learned_changed {
                     refresh();
                 }
                 LRESULT(0)

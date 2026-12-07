@@ -44,7 +44,7 @@ impl Rig {
     }
 
     /// Letters, digits and punctuation; `␣` space, `⏎` Enter, `⎋` Escape, `⌫` backspace,
-    /// `↓`/`↑` move the selection.
+    /// `↓`/`↑` move the selection, `⌦` Shift+Delete (forget a learned word).
     fn type_keys(&mut self, keys: &str) -> &mut Self {
         for ch in keys.chars() {
             match ch {
@@ -57,6 +57,7 @@ impl Rig {
                 }
                 '↓' => { let out = self.composer.handle(Key::Down); self.apply(out, "") }
                 '↑' => { let out = self.composer.handle(Key::Up); self.apply(out, "") }
+                '⌦' => { let out = self.composer.handle(Key::ForgetWord); self.apply(out, "") }
                 _ => {
                     let out = self.composer.handle(Key::Character(ch, ch.is_uppercase()));
                     self.apply(out, &ch.to_string());
@@ -138,15 +139,50 @@ fn phonetic_first_remembers_a_pick() {
     rig.type_keys("sonar");
     let index = rig.index_of("সোনার");
     rig.type_keys(&(index + 1).to_string());
-    rig.type_keys("␣sonar␣");
-    assert_eq!(rig.doc, "সোনার সোনার ");
+    // Picked with no word before it: it comes back where there is none. (Enter commits a word
+    // without a newline; with nothing being typed it types one.)
+    rig.type_keys("⏎sonar⏎");
+    assert_eq!(rig.doc, "সোনার\nসোনার");
 
     // Another app (another process, here another composer on the same directory) sees the pick.
     assert_eq!(Rig::in_directory(|_| {}, directory).type_keys("sonar␣").doc, "সোনার ");
 
+    // After another word, it was never picked: no preference.
+    rig.type_keys("⏎ami␣sonar⏎");
+    assert!(rig.doc.ends_with(" সনার"), "{}", rig.doc);
+
     // Picking the plain transliteration again forgets it.
-    rig.type_keys("sonar1␣sonar␣");
-    assert_eq!(rig.doc, "সোনার সোনার সনার সনার ");
+    rig.type_keys("⏎sonar1⏎sonar⏎");
+    assert!(rig.doc.ends_with("\nসনার\nসনার"), "{}", rig.doc);
+}
+
+#[test]
+fn a_pick_belongs_to_the_word_before_it() {
+    let mut rig = Rig::new();
+    rig.type_keys("boi␣pori");
+    // ড় as riti spells it (one character, or ড and ়).
+    let index = rig
+        .candidates()
+        .iter()
+        .position(|c| c.replace('\u{09DC}', "\u{09A1}\u{09BC}") == "প\u{09A1}\u{09BC}ি")
+        .unwrap_or_else(|| panic!("পড়ি not in {:?}", rig.candidates()));
+    let porhi = rig.candidates()[index].clone();
+    rig.type_keys(&(index + 1).to_string());
+    rig.type_keys("␣boi␣pori␣");
+    assert_eq!(rig.doc, format!("বই {porhi} বই {porhi} "));
+    // After কাপর nothing was picked: the plain transliteration, as always.
+    rig.type_keys("kapor␣pori␣");
+    assert_eq!(rig.doc, format!("বই {porhi} বই {porhi} কাপর পরি "));
+
+    // Picked with the arrows instead of a number: still after বই.
+    let mut rig = Rig::new();
+    rig.type_keys("boi␣pori");
+    for _ in 0..index {
+        rig.type_keys("↓");
+    }
+    assert_eq!(rig.marked, porhi);
+    rig.type_keys("␣boi␣pori");
+    assert_eq!(rig.marked, porhi);
 }
 
 #[test]
@@ -367,4 +403,92 @@ fn a_shortcut_added_meanwhile_is_offered_and_not_remembered_as_a_pick() {
     shortcuts.remove("asw");
     rig.type_keys("asw␣");
     assert_eq!(rig.doc, format!("{SALAM} {plain} "));
+}
+
+// MARK: What the keyboard learns (riti-bridge/src/learning.rs)
+
+#[test]
+fn a_new_word_typed_twice_is_offered_as_a_completion() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|_| {}, directory.clone());
+    rig.type_keys("rafsan␣");
+    let name = rig.doc.trim_end().to_owned();
+    rig.type_keys("raf");
+    assert!(!rig.candidates().contains(&name), "{:?}", rig.candidates());
+    rig.type_keys("⎋rafsan␣raf");
+    // Second, after the plain রাফ, which Space still commits.
+    assert_eq!(rig.candidates()[1], name);
+    assert_eq!(rig.composer.selected_index(), 0);
+    rig.type_keys("2␣");
+    assert_eq!(rig.doc, format!("{name} {name} {name} "));
+    // Every app sees it.
+    assert_eq!(Rig::in_directory(|_| {}, directory).type_keys("rafs").candidates()[1], name);
+}
+
+#[test]
+fn shift_delete_forgets_a_learned_word() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|_| {}, directory.clone());
+    rig.type_keys("rafsan␣rafsan␣raf↓");
+    let name = rig.candidates()[1].clone();
+    assert_eq!(rig.marked, name);
+    rig.type_keys("⌦");
+    assert!(!rig.candidates().contains(&name), "{:?}", rig.candidates());
+    assert_eq!(rig.composer.selected_index(), 0);
+    rig.type_keys("⎋");
+    assert!(!Rig::in_directory(|_| {}, directory).type_keys("raf").candidates().contains(&name));
+}
+
+#[test]
+fn dictionary_words_and_english_are_not_learned() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|o| o.mode = TypingMode::Smart, directory.clone());
+    rig.type_keys("sonar␣sonar␣ami␣ami␣");
+    let mut rig = Rig::in_directory(|_| {}, directory.clone());
+    rig.type_keys("ami␣ami␣");
+    assert!(nukta_riti::learning::Learning::new(&directory).words().is_empty());
+}
+
+#[test]
+fn word_pairs_are_counted_across_a_space_only() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|o| o.word_pairs = true, directory.clone());
+    rig.type_keys("ami␣bhalo␣achi⏎kemon␣");
+    // আমি → ভালো, ভালো → আছি; not আছি → কেমন, across the new line.
+    assert_eq!(nukta_riti::learning::Learning::new(&directory).pair_count(), 2);
+}
+
+#[test]
+fn no_pair_is_counted_with_word_pairs_off() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|o| o.word_pairs = false, directory.clone());
+    rig.type_keys("ami␣bhalo␣achi␣rafsan␣rafsan␣");
+    assert_eq!(nukta_riti::learning::Learning::new(&directory).pair_count(), 0);
+    // New words are still learned.
+    assert_eq!(rig.type_keys("raf").candidates()[1], "রাফসান");
+}
+
+#[test]
+fn a_typo_offers_the_word_it_meant_without_selecting_it() {
+    let mut rig = Rig::new();
+    rig.type_keys("bnagla");
+    // Second, after the plain transliteration, which Space still commits.
+    assert_eq!(rig.candidates()[1], "বাংলা", "{:?}", rig.candidates());
+    assert_eq!(rig.composer.selected_index(), 0);
+    rig.type_keys("2,");
+    assert_eq!(rig.finished(), "বাংলা,");
+    // A real word gets no corrections.
+    let words = Rig::new().type_keys("bangla").candidates().to_vec();
+    assert!(!words.is_empty() && words.iter().all(|w| !w.is_empty()));
+    // Smart mode doesn't take it either: a name or a new word must stay as typed.
+    assert_eq!(Rig::with(|o| o.mode = TypingMode::Smart).type_keys("bnagla␣").doc, "বনাগ্লা ");
+}
+
+#[test]
+fn a_correction_picked_once_is_selected_next_time() {
+    let directory = fresh_directory();
+    let mut rig = Rig::in_directory(|_| {}, directory.clone());
+    rig.type_keys("bnagla↓⏎⏎bnagla");
+    assert_eq!(rig.marked, "বাংলা");
+    assert_eq!(rig.type_keys("␣").doc, "বাংলা\nবাংলা ");
 }

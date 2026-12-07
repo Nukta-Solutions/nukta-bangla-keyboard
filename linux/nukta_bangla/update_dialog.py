@@ -88,15 +88,15 @@ def _notify(mode):
     """No GTK: a desktop notification says the same, more briefly."""
     if mode in ("--update", "--update-background"):
         release = updates.State().latest
-        title = "নুকতা বাংলা: নতুন সংস্করণ এসেছে"
-        body = f"সংস্করণ {updates.bangla_digits(release.version)} — {release.download or release.url}"
+        title = "নুকতা বাংলা: নতুন ভার্সন এসেছে"
+        body = f"ভার্সন {updates.bangla_digits(release.version)} — {release.download or release.url}"
         state = updates.State()
         state.mark_shown(time.time())
         state.save()
     elif mode == "--latest":
-        title, body = "নুকতা বাংলা", "আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।"
+        title, body = "নুকতা বাংলা", "এটাই নতুন ভার্সন।"
     else:
-        title, body = "নুকতা বাংলা", "আপডেট খোঁজা গেল না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
+        title, body = "নুকতা বাংলা", "আপডেট দেখা গেল না। ইন্টারনেট চালু করে আবার চেষ্টা করুন।"
     try:
         subprocess.run(["notify-send", "--app-name=নুকতা বাংলা", f"--icon={_icon_path()}", title, body],
                        check=False, timeout=10)
@@ -162,7 +162,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
         versions.pack_start(_label("→", "dim"), False, False, 0)
         versions.pack_start(_label(f"নতুন: {updates.bangla_digits(release.version)}", "new"),
                             False, False, 0)
-        box.pack_start(self._head("নতুন সংস্করণ এসেছে", versions), False, False, 0)
+        box.pack_start(self._head("নতুন ভার্সন এসেছে", versions), False, False, 0)
 
         if release.notes:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -184,7 +184,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
 
         # এই সংস্করণ বাদ দিন on the left; পরে and ডাউনলোড on the right. None is the default.
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        skip = _button("এই সংস্করণ বাদ দিন", "link", self._skip)
+        skip = _button("এই ভার্সন বাদ দিন", "link", self._skip)
         later = _button("পরে", "plain", self._later)
         download = _button("ডাউনলোড", "brand", self._download)
         row.pack_start(skip, False, False, 0)
@@ -199,11 +199,11 @@ class UpdateDialog(Gtk.Window if Gtk else object):
 
     def _build_message(self, box):
         if self.mode == "--latest":
-            title = "আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন"
-            detail = f"সংস্করণ {updates.bangla_digits(updates.current())}"
+            title = "এটাই নতুন ভার্সন"
+            detail = f"ভার্সন {updates.bangla_digits(updates.current())}"
         else:
-            title = "আপডেট খোঁজা গেল না"
-            detail = "ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
+            title = "আপডেট দেখা গেল না"
+            detail = "ইন্টারনেট চালু করে আবার চেষ্টা করুন।"
         box.pack_start(self._head(title, _label(detail, "dim", wrap=True)), False, False, 0)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         row.pack_end(_button("ঠিক আছে", "plain", lambda *_: self.destroy()), False, False, 0)

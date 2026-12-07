@@ -182,6 +182,10 @@ impl Engine {
             BanglaKey::Sign(s) => {
                 let syl = &self.syllable;
                 if syl.is_empty() || (!syl.has_cluster() && syl.last_is_hasanta()) {
+                    // A lone ্ can't carry ং ঃ ঁ (কে, g, Q would type কে্ং): it was a mistake.
+                    if self.syllable.last_is_hasanta() {
+                        self.syllable.pop();
+                    }
                     self.commit_syllable();
                     self.committed.push_str(s);
                 } else {
@@ -232,12 +236,11 @@ impl Engine {
     fn commit_syllable(&mut self) {
         if let Some(Token::WaitingKar(k)) = self.syllable.tokens.last().cloned() {
             // Finished with a single press pending: same text classic would give (ক + ে = কে).
+            // (A waiting kar comes only before any other kar or sign, so it simply goes last.)
             self.syllable.pop();
-            self.committed.push_str(&self.syllable.rendered());
-            self.committed.push_str(k);
-        } else {
-            self.committed.push_str(&self.syllable.rendered());
+            self.syllable.push(Token::PreKar(k));
         }
+        self.committed.push_str(&self.syllable.rendered());
         self.syllable = Syllable::default();
     }
 }

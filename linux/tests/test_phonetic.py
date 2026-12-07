@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from nukta_bangla import riti  # noqa: E402
 from nukta_bangla.phonetic import (PHONETIC_FIRST, PHONETIC_ONLY, SMART,  # noqa: E402
                                    Key, PhoneticComposer, PhoneticOptions, contains_emoji)
+from nukta_bangla import learning  # noqa: E402
+from nukta_bangla.learning import Learning  # noqa: E402
 from nukta_bangla.shortcuts import Shortcuts, dictionary_word  # noqa: E402
 
 requires_riti = unittest.skipUnless(
@@ -46,7 +48,7 @@ class Rig:
 
     def type(self, keys):
         """Letters, digits and punctuation; ``␣`` space, ``⏎`` Enter, ``⎋`` Escape,
-        ``⌫`` backspace, ``↓``/``↑`` move the selection."""
+        ``⌫`` backspace, ``↓``/``↑`` move the selection, ``⌦`` Shift+Delete (forget a learned word)."""
         for character in keys:
             if character == "␣":
                 self.apply(self.composer.handle(Key.SPACE), app_text=" ")
@@ -64,6 +66,8 @@ class Rig:
                 self.apply(self.composer.handle(Key.DOWN))
             elif character == "↑":
                 self.apply(self.composer.handle(Key.UP))
+            elif character == "⌦":
+                self.apply(self.composer.handle(Key.FORGET_WORD))
             else:
                 self.apply(self.composer.handle(
                     Key.printable(character, shift=character.isupper())), app_text=character)
@@ -143,12 +147,36 @@ class PhoneticComposerTests(unittest.TestCase):
         rig = self.rig()
         rig.type("sonar")
         rig.type(str(rig.candidates.index("সোনার") + 1))
-        rig.type("␣sonar␣")
-        self.assertEqual(rig.doc, "সোনার সোনার ")
+        # Picked with no word before it: it comes back where there is none. (Enter commits a word
+        # without a newline; with nothing being typed it types one.)
+        rig.type("⏎sonar⏎")
+        self.assertEqual(rig.doc, "সোনার\nসোনার")
+
+        # After another word, it was never picked: no preference.
+        rig.type("⏎ami␣sonar⏎")
+        self.assertTrue(rig.doc.endswith(" সনার"), rig.doc)
 
         # Picking the plain transliteration again forgets it.
-        rig.type("sonar1␣sonar␣")
-        self.assertEqual(rig.doc, "সোনার সোনার সনার সনার ")
+        rig.type("⏎sonar1⏎sonar⏎")
+        self.assertTrue(rig.doc.endswith("\nসনার\nসনার"), rig.doc)
+
+    def test_a_pick_belongs_to_the_word_before_it(self):
+        rig = self.rig().type("boi␣pori")
+        # ড় as riti spells it (one character, or ড and ়).
+        index = next(i for i, c in enumerate(rig.candidates)
+                     if c.replace("ড়", "ড়") == "পড়ি")
+        porhi = rig.candidates[index]
+        rig.type(str(index + 1))
+        rig.type("␣boi␣pori␣")
+        self.assertEqual(rig.doc, f"বই {porhi} বই {porhi} ")
+        # After কাপর nothing was picked: the plain transliteration, as always.
+        rig.type("kapor␣pori␣")
+        self.assertEqual(rig.doc, f"বই {porhi} বই {porhi} কাপর পরি ")
+
+        # Picked with the arrows instead of a number: still after বই.
+        rig = self.rig().type("boi␣pori" + "↓" * index)
+        self.assertEqual(rig.marked, porhi)
+        self.assertEqual(rig.type("␣boi␣pori").marked, porhi)
 
     def test_smart_mode_commits_the_dictionary_word(self):
         self.assertEqual(self.rig(mode=SMART).type("sonar␣").doc, "সোনার ")
@@ -287,6 +315,75 @@ class PhoneticComposerTests(unittest.TestCase):
     def test_dictionary_words_are_named(self):
         self.assertEqual(dictionary_word("ami"), "আমি")
         self.assertIsNone(dictionary_word("tnx"))
+
+
+    # MARK: What the keyboard learns (riti-bridge/src/learning.rs)
+
+    def test_a_new_word_typed_twice_is_offered_as_a_completion(self):
+        rig = self.rig()
+        rig.type("rafsan␣")
+        name = rig.doc.strip()
+        rig.type("raf")
+        self.assertNotIn(name, rig.candidates)
+        rig.type("⎋rafsan␣raf")
+        # Second, after the plain রাফ, which Space still commits.
+        self.assertEqual(rig.candidates[1], name)
+        self.assertEqual(rig.composer.selected_index, 0)
+        rig.type("2␣")
+        self.assertEqual(rig.doc, f"{name} {name} {name} ")
+        self.assertEqual(Rig(directory=rig.directory).type("rafs").candidates[1], name)
+
+    def test_a_typo_offers_the_word_it_meant_without_selecting_it(self):
+        rig = self.rig().type("bnagla")
+        # Second, after the plain transliteration, which Space still commits.
+        self.assertEqual(rig.candidates[1], "বাংলা")
+        self.assertEqual(rig.composer.selected_index, 0)
+        rig.type("2,")
+        self.assertEqual(rig.finished, "বাংলা,")
+        # Smart mode doesn't take it either: a name or a new word must stay as typed.
+        self.assertEqual(self.rig(mode=SMART).type("bnagla␣").doc, "বনাগ্লা ")
+
+    def test_a_correction_picked_once_is_selected_next_time(self):
+        rig = self.rig().type("bnagla↓⏎⏎bnagla")
+        self.assertEqual(rig.marked, "বাংলা")
+        self.assertEqual(rig.type("␣").doc, "বাংলা\nবাংলা ")
+
+    def test_shift_delete_forgets_a_learned_word(self):
+        rig = self.rig()
+        rig.type("rafsan␣rafsan␣raf↓")
+        name = rig.candidates[1]
+        self.assertEqual(rig.marked, name)
+        rig.type("⌦")
+        self.assertNotIn(name, rig.candidates)
+        self.assertEqual(rig.composer.selected_index, 0)
+        rig.type("⎋")
+        self.assertNotIn(name, Rig(directory=rig.directory).type("raf").candidates)
+
+    def test_dictionary_words_and_english_are_not_learned(self):
+        rig = self.rig(mode=SMART)
+        rig.type("sonar␣sonar␣ami␣ami␣")
+        Rig(directory=rig.directory).type("ami␣ami␣")
+        self.assertEqual(Learning(rig.directory).words(), [])
+
+    def test_word_pairs_are_counted_across_a_space_only(self):
+        rig = self.rig(word_pairs=True)
+        rig.type("ami␣bhalo␣achi⏎kemon␣")
+        self.assertEqual(learning.summary(rig.directory)["pairs"], 2)
+
+    def test_no_pair_is_counted_with_word_pairs_off(self):
+        rig = self.rig(word_pairs=False)
+        rig.type("ami␣bhalo␣achi␣rafsan␣rafsan␣")
+        self.assertEqual(learning.summary(rig.directory)["pairs"], 0)
+        # New words are still learned.
+        self.assertEqual(rig.type("raf").candidates[1], "রাফসান")
+
+    def test_the_pick_memory_carries_over_from_before(self):
+        # The file older versions wrote, in the same place and format.
+        rig = self.rig()
+        os.makedirs(rig.directory, exist_ok=True)
+        with open(os.path.join(rig.directory, "phonetic-first-picks.json"), "w", encoding="utf-8") as f:
+            f.write('{"sonar": "সোনার"}')
+        self.assertEqual(Rig(directory=rig.directory).type("sonar␣").doc, "সোনার ")
 
 
 class EmojiTests(unittest.TestCase):

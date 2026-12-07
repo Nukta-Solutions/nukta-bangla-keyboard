@@ -13,10 +13,16 @@ private final class Harness {
         if let delivered { done(delivered) } else { held = done }
     }
 
+    let suite: String
+
     init(_ name: String = #function) {
-        defaults = UserDefaults(suiteName: "NuktaUsageTests.\(name)")!
-        defaults.removePersistentDomain(forName: "NuktaUsageTests.\(name)")
+        suite = "NuktaUsageTests.\(name)"
+        defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
     }
+
+    // Leave nothing behind in ~/Library/Preferences.
+    deinit { defaults.removePersistentDomain(forName: suite) }
 
     func body(_ index: Int = 0) -> [String: Any] {
         try! JSONSerialization.jsonObject(with: requests[index].httpBody!) as! [String: Any]

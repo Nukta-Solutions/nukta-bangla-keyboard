@@ -1,4 +1,5 @@
 import Foundation
+import NuktaUsage
 
 /// Update checks: the counterpart of `windows/src/update.rs` and `linux/nukta_bangla/updates.py`,
 /// with the same rules.
@@ -54,6 +55,9 @@ final class Updates {
     /// The user switched to the keyboard: asks GitHub if a day has passed since it last answered, or
     /// else shows what an earlier check found. Nothing at all while update checks are off.
     func checkIfDue() {
+        // The day's usage ping rides on this, but keeps its own clock and its own switch.
+        UsageStats.shared.pingIfDue(enabled: Settings.sendUsageStats, layout: Settings.layout.rawValue,
+                                    version: Self.current)
         guard Settings.autoUpdateCheck, !checking else { return }
         let now = Date()
         if let last = lastCheck, last <= now, now.timeIntervalSince(last) < Self.day {

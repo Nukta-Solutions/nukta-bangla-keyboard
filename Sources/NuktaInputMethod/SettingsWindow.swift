@@ -389,7 +389,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let labelWidth = inner - 40 - 16
         let labels = Theme.vstack([
             Theme.label("ব্যবহারের ডাটা পাঠান", Fonts.ui(14), Theme.ink),
-            Theme.textWithLink("কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে।", link: "প্রাইভেসি পলিসি",
+            Theme.textWithLink("দিনে একবার নাম-পরিচয় ছাড়া পাঠায়: ভার্সন, কোন লেআউট আর কতবার কী চাপা হয়েছে। কী লিখছেন তা কখনো যায় না।", link: "প্রাইভেসি পলিসি",
                                url: Self.privacyURL, width: labelWidth),
         ], spacing: 2)
         labels.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
@@ -402,8 +402,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                          width: width)
     }
 
-    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link:
-    /// the keyboard itself sends nothing (docs/usage-stats-plan.md, ঙ).
+    /// The feedback form, told this keyboard's version and system. Nothing else goes in the link
+    /// (docs/usage-stats-plan.md, ঙ).
     static var feedbackURL: URL? {
         URL(string: "https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?v=\(Updates.current)&os=macos")
     }

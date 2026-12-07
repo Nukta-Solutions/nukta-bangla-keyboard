@@ -6,6 +6,7 @@ that records what the engine committed, what it put in the preedit, and the sugg
 showed.
 """
 
+import os
 import sys
 import types
 
@@ -193,4 +194,12 @@ def install():
     from nukta_bangla import updates
     updates.check_if_due = lambda: None
     updates.check_now = lambda: None
+    # …and count keys for the usage ping: into a file of their own, never the real one, and with
+    # no ping at all.
+    import tempfile
+    from nukta_bangla import usage
+    directory = tempfile.mkdtemp()
+    usage.counter = usage.Counter(os.path.join(directory, "usage.json"),
+                                  os.path.join(directory, "settings.json"))
+    usage.counter.ping_if_due = lambda *args, **kwargs: None
     return ibus

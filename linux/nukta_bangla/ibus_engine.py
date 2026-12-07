@@ -9,7 +9,7 @@ Bijoy lives here; phonetic typing is ``ibus_phonetic.py``, registered as a secon
 Linux user switches layouts with Super+Space like any other input source. Both engines also carry
 the layout menu below, the counterpart of the macOS **নু** menu, with the update switch and
 "এখনই আপডেট দেখুন" under it. Both engines also run the daily update check when they get the focus
-(``updates.py``).
+(``updates.py``), and count the keys they handle for ব্যবহারের ডাটা পাঠান (``usage.py``).
 """
 
 import sys
@@ -19,7 +19,7 @@ import gi
 gi.require_version("IBus", "1.0")
 from gi.repository import GLib, IBus  # noqa: E402
 
-from . import keymap, updates  # noqa: E402
+from . import keymap, updates, usage  # noqa: E402
 from .engine import Engine  # noqa: E402
 from .settings import Settings  # noqa: E402
 
@@ -182,7 +182,8 @@ class LayoutMenu:
         # ব্যবহারের ডাটা পাঠান: the settings key the statistics code obeys (docs/usage-stats-plan.md).
         properties.append(IBus.Property.new(
             "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("ব্যবহারের ডাটা পাঠান"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: কিবোর্ডটিকে আরও উন্নত করতে সাহায্য করে"), True, True,
+            IBus.Text.new_from_string("নুকতা বাংলা: দিনে একবার শুধু কিছু সংখ্যা যায়: ভার্সন, সিস্টেম, লেআউট আর "
+                                      "কতবার কী চাপা হয়েছে। কী লিখছেন তা কখনো যায় না।"), True, True,
             IBus.PropState.CHECKED if Settings().send_usage_stats else IBus.PropState.UNCHECKED, None))
         properties.append(IBus.Property.new(
             "privacy", IBus.PropType.NORMAL, IBus.Text.new_from_string("প্রাইভেসি পলিসি…"), "",
@@ -201,6 +202,7 @@ class LayoutMenu:
             self.register_properties(self.layout_properties())
         elif name == "stats":
             Settings().set_send_usage_stats(state == IBus.PropState.CHECKED)
+            usage.counter.set_enabled(state == IBus.PropState.CHECKED)
             self.register_properties(self.layout_properties())
         elif name == "privacy":
             open_uri(updates.privacy_url())
@@ -258,6 +260,7 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             if out is None:
                 return False  # nothing of ours under the cursor: let the application delete
             self._show(out)
+            usage.counter.count("bijoy")
             return True
 
         character = us_character(keyval, keycode, state)
@@ -266,6 +269,7 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             # takes the commit late (LibreOffice) would otherwise put the space inside the
             # preedit, where the syllable then replaces it.
             self._flush(" ")
+            usage.counter.count("bijoy")
             return True
 
         if character is None or keymap.key(character) is None:
@@ -281,6 +285,7 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
             before = self._char_before()
         self._engine.set_text_before(before)
         self._show(self._engine.process_character(character))
+        usage.counter.count("bijoy")
         return True
 
     def _char_before(self):
@@ -304,6 +309,7 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
         self._engine.reset()
         self._clear_preedit()
         self.register_properties(self.layout_properties())
+        usage.counter.focus_in("bijoy")
         updates.check_if_due()
 
     def do_property_activate(self, name, state):
@@ -320,9 +326,10 @@ class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
 
     def do_focus_out(self):
         self._flush()
+        usage.counter.flush()
 
     def do_focus_out_id(self, object_path):  # ibus 1.5.27+
-        self._flush()
+        self.do_focus_out()
 
     def do_reset(self):
         self._engine.reset()

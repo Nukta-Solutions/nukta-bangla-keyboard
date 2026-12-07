@@ -25,7 +25,7 @@ DEFAULTS = {
     "colonIsBisarga": False,
     "popupDirection": "horizontal",     # horizontal | vertical (the suggestion list)
     "autoUpdateCheck": True,            # look for a new version once a day (updates.py)
-    "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: usage counts, crash reports
+    "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: the daily usage ping (usage.py)
 }
 
 _MODES = ("phoneticFirst", "smart", "phoneticOnly")
@@ -117,8 +117,8 @@ class Settings:
 
     @property
     def send_usage_stats(self):
-        """ব্যবহারের ডাটা পাঠান (docs/usage-stats-plan.md). On unless turned off. Nothing reads it
-        yet: the statistics code will, and sends nothing while it is off."""
+        """ব্যবহারের ডাটা পাঠান (usage.py). On unless turned off; while off, no key is counted and
+        no ping is sent."""
         return self._flag("sendUsageStats")
 
     def set_send_usage_stats(self, on):

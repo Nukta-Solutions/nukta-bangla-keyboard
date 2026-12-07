@@ -1,5 +1,6 @@
 import Foundation
 import NuktaPhonetic
+import NuktaUsage
 
 /// The keyboard layout, shared by every app and kept across restarts. Phonetic on a first
 /// install; whatever the user picks after that.
@@ -67,12 +68,14 @@ enum Settings {
         set { set("autoUpdateCheck", newValue) }
     }
 
-    /// ব্যবহারের ডাটা পাঠান: anonymous usage counts and crash reports (docs/usage-stats-plan.md).
-    /// On unless turned off. Nothing reads it yet: the statistics code will, and sends nothing
-    /// while it is off.
+    /// ব্যবহারের ডাটা পাঠান: anonymous usage counts (UsageStats). On unless turned off; off, nothing
+    /// is counted or sent, and what was counted is forgotten.
     static var sendUsageStats: Bool {
         get { bool("sendUsageStats") }
-        set { set("sendUsageStats", newValue) }
+        set {
+            if !newValue { UsageStats.shared.clear() }
+            set("sendUsageStats", newValue)
+        }
     }
 
     static var phoneticOptions: PhoneticOptions {

@@ -2,6 +2,7 @@ import Cocoa
 import InputMethodKit
 import NuktaEngine
 import NuktaPhonetic
+import NuktaUsage
 
 @objc(NuktaInputController)
 final class NuktaInputController: IMKInputController {
@@ -39,6 +40,7 @@ final class NuktaInputController: IMKInputController {
 
     override func deactivateServer(_ sender: Any!) {
         commitAll(sender as? Client)
+        UsageStats.shared.flush()
         super.deactivateServer(sender)
     }
 
@@ -109,10 +111,14 @@ final class NuktaInputController: IMKInputController {
             return false
         }
 
+        let handled: Bool
         switch layout {
-        case .bijoy: return handleBijoy(event, client: client)
-        case .phonetic: return handlePhonetic(event, client: client)
+        case .bijoy: handled = handleBijoy(event, client: client)
+        case .phonetic: handled = handlePhonetic(event, client: client)
         }
+        // Only how many: never which key (UsageStats).
+        if handled { UsageStats.shared.count(layout.rawValue, enabled: Settings.sendUsageStats) }
+        return handled
     }
 
     private func handleBijoy(_ event: NSEvent, client: Client) -> Bool {

@@ -14,6 +14,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "NuktaEngine"),
+        .target(name: "NuktaUsage"),
         .systemLibrary(name: "CRiti", path: "Sources/CRiti"),
         .target(
             name: "NuktaPhonetic",
@@ -22,10 +23,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "NuktaInputMethod",
-            dependencies: ["NuktaEngine", "NuktaPhonetic"],
+            dependencies: ["NuktaEngine", "NuktaPhonetic", "NuktaUsage"],
             linkerSettings: [.linkedFramework("InputMethodKit"), .linkedFramework("Carbon")]
         ),
         .testTarget(name: "NuktaEngineTests", dependencies: ["NuktaEngine"]),
         .testTarget(name: "NuktaPhoneticTests", dependencies: ["NuktaPhonetic"]),
+        .testTarget(name: "NuktaUsageTests", dependencies: ["NuktaUsage"]),
     ]
 )

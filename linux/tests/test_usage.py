@@ -1,4 +1,4 @@
-"""The usage ping: numbers only, exactly the server's eight fields, nothing while it is off."""
+"""The usage ping: exactly the server's six fields, no key counts, nothing while it is off."""
 
 import json
 import os
@@ -11,9 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nukta_bangla import usage  # noqa: E402
 from nukta_bangla.settings import Settings  # noqa: E402
-from nukta_bangla.usage import DAY, Counter, State  # noqa: E402
+from nukta_bangla.usage import DAY, Pinger, State  # noqa: E402
 
-PING_KEYS = {"id", "platform", "version", "os", "arch", "layout", "bijoyKeys", "phoneticKeys"}
+PING_KEYS = {"id", "platform", "version", "os", "arch", "layout"}
 # The server's checks (nukta-bangla-stats, src/validate.ts).
 UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 VERSION = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
@@ -37,46 +37,35 @@ class UsageTestCase(unittest.TestCase):
         self.directory = tempfile.mkdtemp()
         self.state_path = os.path.join(self.directory, "usage.json")
         self.settings_path = os.path.join(self.directory, "settings.json")
-        self.counter = Counter(self.state_path, self.settings_path)
-
-    def type_keys(self, layout, n):
-        for _ in range(n):
-            self.counter.count(layout)
+        self.pinger = Pinger(self.state_path, self.settings_path)
 
     def ping(self, now, ok=True):
         send = Recorder(ok)
-        self.counter.ping_if_due(now=now, send=send, background=False)
+        self.pinger.ping_if_due(now=now, send=send, background=False)
         return send.sent
 
 
 class PingBodyTests(UsageTestCase):
-    def test_the_ping_has_exactly_the_servers_fields_in_their_shapes(self):
-        self.counter.focus_in("phonetic")
-        self.type_keys("phonetic", 7)
-        self.type_keys("bijoy", 3)
+    def test_the_ping_has_exactly_the_servers_six_fields_in_their_shapes(self):
+        self.pinger.focus_in("phonetic")
         sent = self.ping(1_000_000)
         self.assertEqual(len(sent), 1)
         body = sent[0]
-        self.assertEqual(set(body), PING_KEYS)
+        self.assertEqual(set(body), PING_KEYS)       # no key counts, nor anything else
         self.assertRegex(body["id"], UUID_V4)
         self.assertEqual(body["platform"], "linux")
         self.assertRegex(body["version"], VERSION)
         self.assertRegex(body["os"], OS)
         self.assertIn(body["arch"], ("x86_64", "arm64"))
-        self.assertEqual(body["layout"], "bijoy")       # the last key was Bijoy's
-        self.assertEqual((body["bijoyKeys"], body["phoneticKeys"]), (3, 7))
-
-    def test_counts_are_capped_at_the_servers_ceiling(self):
-        body = usage.ping_body("x", "phonetic", 5_000_000, -4, os_text="Ubuntu 24.04",
-                               machine="x86_64")
-        self.assertEqual((body["bijoyKeys"], body["phoneticKeys"]), (usage.MAX_KEYS, 0))
+        self.assertEqual(body["layout"], "phonetic")    # the layout that last had the focus
 
     def test_processors(self):
         self.assertEqual(usage.arch("x86_64"), "x86_64")
         self.assertEqual(usage.arch("AMD64"), "x86_64")
         self.assertEqual(usage.arch("aarch64"), "arm64")
         self.assertIsNone(usage.arch("riscv64"))
-        self.assertIsNone(usage.ping_body("x", "bijoy", 0, 0, os_text="Linux", machine="i686"))
+        self.assertIsNone(usage.ping_body("x", "bijoy", os_text="Linux", machine="i686"))
+        self.assertEqual(set(usage.ping_body("x", "bijoy", os_text="Linux", machine="x86_64")), PING_KEYS)
 
     def test_the_id_is_made_once_and_kept(self):
         self.ping(1_000_000)
@@ -84,6 +73,14 @@ class PingBodyTests(UsageTestCase):
         self.assertRegex(first, UUID_V4)
         sent = self.ping(1_000_000 + DAY)
         self.assertEqual(sent[0]["id"], first)
+
+    def test_counts_an_older_build_kept_are_dropped(self):
+        with open(self.state_path, "w") as handle:
+            json.dump({"lastPing": 0, "layout": "bijoy", "bijoyKeys": 1520, "phoneticKeys": 30}, handle)
+        sent = self.ping(1_000_000)
+        self.assertEqual(set(sent[0]), PING_KEYS)
+        with open(self.state_path) as handle:
+            self.assertEqual(set(json.load(handle)), {"id", "lastPing", "layout"})
 
 
 class OsTests(unittest.TestCase):
@@ -112,56 +109,27 @@ class ScheduleTests(UsageTestCase):
         self.assertEqual(self.ping(1_000_000 + DAY - 1), [])
         self.assertEqual(len(self.ping(1_000_000 + DAY)), 1)
 
-    def test_counters_go_down_only_on_success(self):
-        self.counter.focus_in("bijoy")
-        self.type_keys("bijoy", 5)
-        self.assertEqual(self.ping(1_000_000, ok=False)[0]["bijoyKeys"], 5)
-        self.assertEqual(State(self.state_path).keys["bijoy"], 5)
-        # A failed ping waits a day like a good one.
+    def test_a_failed_ping_waits_a_day(self):
+        self.assertEqual(len(self.ping(1_000_000, ok=False)), 1)
         self.assertEqual(self.ping(1_000_000 + 60), [])
-        self.type_keys("bijoy", 2)
-        self.assertEqual(self.ping(1_000_000 + DAY)[0]["bijoyKeys"], 7)
-        self.assertEqual(State(self.state_path).keys["bijoy"], 0)
-
-    def test_keys_are_written_in_batches_and_on_flush(self):
-        self.type_keys("phonetic", usage.FLUSH_EVERY - 1)
-        self.assertEqual(State(self.state_path).keys["phonetic"], 0)
-        self.counter.count("phonetic")
-        self.assertEqual(State(self.state_path).keys["phonetic"], usage.FLUSH_EVERY)
-        self.type_keys("phonetic", 3)
-        self.counter.flush()
-        self.assertEqual(State(self.state_path).keys["phonetic"], usage.FLUSH_EVERY + 3)
+        self.assertEqual(len(self.ping(1_000_000 + DAY)), 1)
 
 
 class OffTests(UsageTestCase):
-    def turn_off(self):
+    def test_nothing_is_sent_while_off(self):
         Settings(self.settings_path).set_send_usage_stats(False)
-        self.counter.set_enabled(False)
-
-    def test_nothing_is_counted_or_sent_while_off(self):
-        self.turn_off()
-        self.counter.focus_in("bijoy")
-        self.type_keys("bijoy", 500)
-        self.counter.flush()
-        self.assertEqual(State(self.state_path).keys["bijoy"], 0)
+        self.pinger.set_enabled(False)
+        self.pinger.focus_in("bijoy")
         self.assertEqual(self.ping(1_000_000), [])
-        self.assertFalse(os.path.exists(self.state_path) and State(self.state_path).id)
-
-    def test_turning_off_forgets_what_was_not_sent(self):
-        self.type_keys("phonetic", usage.FLUSH_EVERY + 4)
-        self.turn_off()
-        self.counter.flush()
-        self.assertEqual(State(self.state_path).keys["phonetic"], 0)
+        self.assertFalse(os.path.exists(self.state_path))
 
     def test_the_setting_is_read_again_on_focus(self):
         Settings(self.settings_path).set_send_usage_stats(False)
-        self.counter.focus_in("bijoy")
-        self.type_keys("bijoy", 3)
+        self.pinger.focus_in("bijoy")
         self.assertEqual(self.ping(1_000_000), [])
         Settings(self.settings_path).set_send_usage_stats(True)
-        self.counter.focus_in("bijoy")
-        self.type_keys("bijoy", 3)
-        self.assertEqual(self.ping(1_000_000)[0]["bijoyKeys"], 3)
+        self.pinger.focus_in("bijoy")
+        self.assertEqual(len(self.ping(1_000_000)), 1)
 
 
 if __name__ == "__main__":

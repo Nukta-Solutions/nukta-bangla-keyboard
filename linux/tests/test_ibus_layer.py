@@ -4,7 +4,6 @@ Runs against the stubs in fake_ibus, so it needs no IBus and no desktop session.
 cover is IBus itself; linux/README.md has the manual check for that.
 """
 
-import json
 import os
 import sys
 import unittest
@@ -59,19 +58,15 @@ class IBusLayerTests(unittest.TestCase):
         self.assertEqual(e.preedit, "")
         self.assertFalse(e.preedit_visible)
 
-    def test_handled_keys_are_counted_and_nothing_else(self):
+    def test_typing_writes_nothing_for_the_usage_ping(self):
         from nukta_bangla import usage
-        before = usage.State(usage.counter._path).keys["bijoy"]
+        path = usage.pinger._path
+        if os.path.exists(path):
+            os.remove(path)
         self.engine.do_focus_in()
-        self.type_keys("hfQVf")                    # five keys, plus a Shift that is not ours
-        self.engine.do_process_key_event(0xFF0D, 28, 0)    # Enter goes to the application
+        self.type_keys("hfQVf")
         self.engine.do_focus_out()
-        state = usage.State(usage.counter._path)
-        self.assertEqual(state.keys["bijoy"] - before, 5)
-        self.assertEqual(state.layout, "bijoy")
-        with open(usage.counter._path) as handle:  # numbers only: no key, no text
-            self.assertEqual(set(json.load(handle)), {"lastPing", "layout", "bijoyKeys",
-                                                      "phoneticKeys"})
+        self.assertFalse(os.path.exists(path))      # keys are not counted, nor anything else
 
     def test_word_commits_syllable_by_syllable(self):
         e = self.type_keys("hfQVf")

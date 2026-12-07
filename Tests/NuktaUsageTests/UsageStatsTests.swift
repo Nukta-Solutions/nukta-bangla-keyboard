@@ -30,10 +30,8 @@ private final class Harness {
 }
 
 final class UsageStatsTests: XCTestCase {
-    func testPingHasExactlyTheServersEightFields() throws {
+    func testPingHasExactlyTheServersSixFields() throws {
         let h = Harness()
-        for _ in 0..<3 { h.stats.count("bijoy", enabled: true) }
-        h.stats.count("phonetic", enabled: true)
         h.stats.pingIfDue(enabled: true, layout: "phonetic", version: "1.0.6")
 
         XCTAssertEqual(h.requests.count, 1)
@@ -42,7 +40,8 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
         let body = h.body()
-        XCTAssertEqual(Set(body.keys), ["id", "platform", "version", "os", "arch", "layout", "bijoyKeys", "phoneticKeys"])
+        // No key counts, nor anything else.
+        XCTAssertEqual(Set(body.keys), ["id", "platform", "version", "os", "arch", "layout"])
         // The shapes the server's parsePing checks.
         let id = try XCTUnwrap(body["id"] as? String)
         XCTAssertNotNil(id.range(of: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -53,8 +52,6 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertNotNil(os.range(of: "^[A-Za-z0-9 ._()+-]{1,64}$", options: .regularExpression))
         XCTAssertTrue(["arm64", "x86_64"].contains(body["arch"] as? String))
         XCTAssertEqual(body["layout"] as? String, "phonetic")
-        XCTAssertEqual(body["bijoyKeys"] as? Int, 3)
-        XCTAssertEqual(body["phoneticKeys"] as? Int, 1)
     }
 
     func testInstallIDIsKept() {
@@ -64,65 +61,32 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(UsageStats(defaults: h.defaults) { _, _ in }.installID(), id)
     }
 
-    func testNothingCountedOrSentWhileOff() {
+    func testNothingSentWhileOff() {
         let h = Harness()
-        for _ in 0..<100 { h.stats.count("bijoy", enabled: false) }
-        XCTAssertEqual(h.stats.pending("bijoy"), 0)
         h.stats.pingIfDue(enabled: false, layout: "bijoy", version: "1.0.6")
         XCTAssertTrue(h.requests.isEmpty)
         XCTAssertNil(h.defaults.object(forKey: "usageID"))
     }
 
-    func testTurningOffForgetsTheCounts() {
-        let h = Harness()
-        for _ in 0..<120 { h.stats.count("phonetic", enabled: true) }
-        h.stats.clear()
-        XCTAssertEqual(h.stats.pending("phonetic"), 0)
-        XCTAssertEqual(UsageStats(defaults: h.defaults) { _, _ in }.pending("phonetic"), 0)
-    }
-
-    func testCountsSurviveARestart() {
-        let h = Harness()
-        for _ in 0..<7 { h.stats.count("bijoy", enabled: true) }
-        h.stats.flush()
-        XCTAssertEqual(UsageStats(defaults: h.defaults) { _, _ in }.pending("bijoy"), 7)
-    }
-
-    func testCountsResetOnlyOnSuccess() {
+    func testOneTryADay() {
         let h = Harness()
         h.delivered = false
-        for _ in 0..<5 { h.stats.count("bijoy", enabled: true) }
         let start = Date()
         h.stats.pingIfDue(enabled: true, layout: "bijoy", version: "1.0.6", now: start)
         XCTAssertEqual(h.requests.count, 1)
-        XCTAssertEqual(h.stats.pending("bijoy"), 5)
-
         // A failure waits a day.
         h.stats.pingIfDue(enabled: true, layout: "bijoy", version: "1.0.6", now: start.addingTimeInterval(3600))
         XCTAssertEqual(h.requests.count, 1)
-
-        h.delivered = true
         h.stats.pingIfDue(enabled: true, layout: "bijoy", version: "1.0.6", now: start.addingTimeInterval(UsageStats.day))
         XCTAssertEqual(h.requests.count, 2)
-        XCTAssertEqual(h.body(1)["bijoyKeys"] as? Int, 5)
-        XCTAssertEqual(h.stats.pending("bijoy"), 0)
     }
 
-    func testKeysTypedWhileSendingWaitForTheNextPing() {
+    func testCountsKeptByAnOlderBuildAreRemoved() {
         let h = Harness()
-        h.delivered = nil
-        for _ in 0..<4 { h.stats.count("phonetic", enabled: true) }
-        h.stats.pingIfDue(enabled: true, layout: "phonetic", version: "1.0.6")
-        for _ in 0..<2 { h.stats.count("phonetic", enabled: true) }
-        h.held?(true)
-        XCTAssertEqual(h.stats.pending("phonetic"), 2)
-    }
-
-    func testCountsAreCappedForTheServer() {
-        let h = Harness()
-        h.defaults.set(UsageStats.maxKeys, forKey: "usageBijoyKeys")
-        for _ in 0..<60 { h.stats.count("bijoy", enabled: true) }
+        h.defaults.set(1520, forKey: "usageBijoyKeys")
+        h.defaults.set(30, forKey: "usagePhoneticKeys")
         h.stats.pingIfDue(enabled: true, layout: "bijoy", version: "1.0.6")
-        XCTAssertEqual(h.body()["bijoyKeys"] as? Int, UsageStats.maxKeys)
+        for key in UsageStats.oldCountKeys { XCTAssertNil(h.defaults.object(forKey: key)) }
+        XCTAssertEqual(Set(h.body().keys), ["id", "platform", "version", "os", "arch", "layout"])
     }
 }

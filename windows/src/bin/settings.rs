@@ -1283,7 +1283,7 @@ mod app {
             // underlined link on a line of its own.
             let text_width = inner_width - 56.0;
             ctx.text("ব্যবহারের ডাটা পাঠান", Rect::new(inner, y, text_width, 22.0), Style::new(14.0), INK);
-            let detail = "দিনে একবার শুধু ভার্সন, Windows-এর ভার্সন, লেআউট আর কতবার কী চাপা হয়েছে তার সংখ্যা যায়। কী লেখা হলো, তা কখনো যায় না।";
+            let detail = "দিনে একবার শুধু ভার্সন, Windows-এর ভার্সন আর লেআউট যায়। কী লেখা হলো, তা কখনো যায় না।";
             let link = "প্রাইভেসি পলিসি";
             let line = Style::new(12.5);
             let detail_style = line.wrap();

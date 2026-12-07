@@ -483,15 +483,14 @@ mod app {
     }
 
     /// The usage statistics' daily ping, on the update checks' timer but not their setting: it
-    /// follows ব্যবহারের ডাটা পাঠান alone. While that is off, what the apps counted is thrown away.
+    /// follows ব্যবহারের ডাটা পাঠান alone.
     fn usage_tick() {
         static SENDING: AtomicBool = AtomicBool::new(false);
         let Some((on, layout)) = with_app(|app| (app.settings.send_usage_stats(), app.settings.layout())) else { return };
-        let directory = win::data_directory();
         if !on {
-            usage::forget_counts(&directory);
             return;
         }
+        let directory = win::data_directory();
         if SENDING.swap(true, Ordering::AcqRel) {
             return;
         }

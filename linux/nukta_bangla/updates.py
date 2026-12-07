@@ -262,7 +262,7 @@ def check_if_due():
     off, and never more than one request at a time. The day's usage ping goes from here too, update
     checks on or not (usage.py)."""
     from . import usage
-    usage.counter.ping_if_due()
+    usage.pinger.ping_if_due()
     if not Settings().auto_update_check:
         return
     if not State().check_due(time.time()):

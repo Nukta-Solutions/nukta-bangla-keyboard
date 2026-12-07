@@ -1,68 +1,36 @@
 import Foundation
 
-/// Anonymous usage counts (docs/usage-stats-plan.md in the nukta-bangla-stats repo, গ), with the
-/// same rules as the Windows and Linux keyboards.
+/// Anonymous usage statistics (docs/usage-stats-plan.md in the nukta-bangla-stats repo, গ), with
+/// the same rules as the Windows and Linux keyboards.
 ///
 /// - At most once a day the keyboard sends one ping: a random install id, the platform, version,
-///   OS version and processor, the picked layout, and how many keys were typed in each layout
-///   since the last ping that got through. Nothing else, ever: no typed text, no keys or their
-///   order, no app names, no IP, machine name, user name or paths. The server rejects a ping with
-///   any other field.
-/// - Keys are only counted, per layout. The counts survive restarts and go back to zero only for
-///   what a ping delivered (204). A failed ping is dropped silently and tried again a day later.
-/// - "ব্যবহারের ডাটা পাঠান" off: nothing is counted, nothing is sent, and what was counted is gone.
+///   OS version and processor, and the picked layout. Nothing else, ever: no typed text, no keys,
+///   no count of keys, no app names, no IP, machine name, user name or paths. The server rejects
+///   a ping with any other field.
+/// - A failed ping is dropped silently and tried again a day later.
+/// - "ব্যবহারের ডাটা পাঠান" off: nothing is sent.
 public final class UsageStats {
     public static let shared = UsageStats()
 
     public static let endpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/ping")!
     /// How long between pings.
     public static let day: TimeInterval = 24 * 60 * 60
-    /// The server's limit for one count.
-    public static let maxKeys = 1_000_000
-    /// Counted keys are written to UserDefaults in batches of this many, not on every key.
-    static let flushEvery = 50
 
     /// Sends a request and reports whether the server answered 204. Swapped out in tests.
     public typealias Transport = (URLRequest, @escaping (Bool) -> Void) -> Void
 
     private let defaults: UserDefaults
     private let transport: Transport
-    /// Keys counted since the last write to `defaults`.
-    private var unsaved: [String: Int] = [:]
     /// A ping is in flight.
     private var sending = false
+
+    /// Where a build before 2026-12-07 kept its key counts. Keys are no longer counted: these go.
+    static let oldCountKeys = ["usageBijoyKeys", "usagePhoneticKeys"]
 
     public init(defaults: UserDefaults = .standard, transport: @escaping Transport = UsageStats.urlSession) {
         self.defaults = defaults
         self.transport = transport
-    }
-
-    // MARK: Counting
-
-    /// One key typed with `layout` ("bijoy" or "phonetic"). Only the number is kept.
-    public func count(_ layout: String, enabled: Bool) {
-        guard enabled, Self.layouts.contains(layout) else { return }
-        unsaved[layout, default: 0] += 1
-        if unsaved.values.reduce(0, +) >= Self.flushEvery { flush() }
-    }
-
-    /// Writes the keys counted since the last write.
-    public func flush() {
-        for (layout, keys) in unsaved where keys > 0 {
-            defaults.set(min(stored(layout) + keys, Self.maxKeys), forKey: Self.key(layout))
-        }
-        unsaved = [:]
-    }
-
-    /// The setting was turned off: forgets everything counted.
-    public func clear() {
-        unsaved = [:]
-        for layout in Self.layouts { defaults.removeObject(forKey: Self.key(layout)) }
-    }
-
-    /// Keys counted in `layout` and not yet delivered.
-    public func pending(_ layout: String) -> Int {
-        min(stored(layout) + unsaved[layout, default: 0], Self.maxKeys)
+        for key in Self.oldCountKeys { defaults.removeObject(forKey: key) }
     }
 
     // MARK: Pinging
@@ -73,7 +41,6 @@ public final class UsageStats {
         guard enabled, !sending else { return }
         if let last = defaults.object(forKey: "usageLastPing") as? Date, last <= now,
            now.timeIntervalSince(last) < Self.day { return }
-        flush()
         guard let arch = Self.arch,
               let ping = makePing(layout: layout, version: version, os: Self.osVersion, arch: arch),
               let body = try? Self.json(ping) else { return }
@@ -84,38 +51,28 @@ public final class UsageStats {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         sending = true
-        transport(request) { [weak self] delivered in
-            guard let self else { return }
-            self.sending = false
-            guard delivered else { return }
-            // Only what was sent is taken off; keys typed meanwhile wait for the next ping.
-            self.flush()
-            for layout in Self.layouts {
-                let sent = layout == "bijoy" ? ping.bijoyKeys : ping.phoneticKeys
-                self.defaults.set(max(self.stored(layout) - sent, 0), forKey: Self.key(layout))
-            }
+        transport(request) { [weak self] _ in
+            self?.sending = false
         }
     }
 
     /// The ping as it would go now, or nil if the layout isn't one the server knows.
     public func makePing(layout: String, version: String, os: String, arch: String) -> Ping? {
         guard Self.layouts.contains(layout) else { return nil }
-        return Ping(id: installID(), platform: "macos", version: version, os: os, arch: arch, layout: layout,
-                    bijoyKeys: pending("bijoy"), phoneticKeys: pending("phonetic"))
+        return Ping(id: installID(), platform: "macos", version: version, os: os, arch: arch, layout: layout)
     }
 
-    /// Everything a ping says. The server accepts exactly these eight fields.
+    /// Everything a ping says. The server accepts exactly these six fields.
     public struct Ping: Equatable {
         public var id, platform, version, os, arch, layout: String
-        public var bijoyKeys, phoneticKeys: Int
     }
 
     /// The ping's JSON body.
     public static func json(_ ping: Ping) throws -> Data {
         try JSONSerialization.data(withJSONObject: [
             "id": ping.id, "platform": ping.platform, "version": ping.version, "os": ping.os, "arch": ping.arch,
-            "layout": ping.layout, "bijoyKeys": ping.bijoyKeys, "phoneticKeys": ping.phoneticKeys,
-        ] as [String: Any], options: [.sortedKeys])
+            "layout": ping.layout,
+        ], options: [.sortedKeys])
     }
 
     /// This install's random id, made the first time it is needed and kept from then on. It says
@@ -154,15 +111,5 @@ public final class UsageStats {
         }.resume()
     }
 
-    // MARK: Storage
-
     static let layouts = ["bijoy", "phonetic"]
-
-    private static func key(_ layout: String) -> String {
-        layout == "bijoy" ? "usageBijoyKeys" : "usagePhoneticKeys"
-    }
-
-    private func stored(_ layout: String) -> Int {
-        defaults.integer(forKey: Self.key(layout))
-    }
 }

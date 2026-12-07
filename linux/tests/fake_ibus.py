@@ -194,12 +194,11 @@ def install():
     from nukta_bangla import updates
     updates.check_if_due = lambda: None
     updates.check_now = lambda: None
-    # …and count keys for the usage ping: into a file of their own, never the real one, and with
-    # no ping at all.
+    # …nor send the usage ping: its file is one of their own, never the real one.
     import tempfile
     from nukta_bangla import usage
     directory = tempfile.mkdtemp()
-    usage.counter = usage.Counter(os.path.join(directory, "usage.json"),
-                                  os.path.join(directory, "settings.json"))
-    usage.counter.ping_if_due = lambda *args, **kwargs: None
+    usage.pinger = usage.Pinger(os.path.join(directory, "usage.json"),
+                                os.path.join(directory, "settings.json"))
+    usage.pinger.ping_if_due = lambda *args, **kwargs: None
     return ibus

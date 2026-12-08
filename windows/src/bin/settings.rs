@@ -1144,7 +1144,7 @@ mod app {
         bottom
     }
 
-    /// আপনার ডাটা: the user's shortcuts and what the keyboard learned, each with its own window.
+    /// শর্টকাট ও ডাটা: the user's shortcuts and what the keyboard learned, each with its own window.
     fn your_data_card(ctx: &mut Ctx, s: &Settings, shortcut_count: usize, learned_count: usize, x: f32, y: f32, width: f32) -> f32 {
         // Both come from typing with a list: not in phonetic-only.
         let enabled = s.typing_mode() != TypingMode::PhoneticOnly;
@@ -1170,7 +1170,7 @@ mod app {
         let bottom = with_card(ctx, x, y, width, |ctx| {
             let inner = x + CARD_PAD;
             let inner_width = width - 2.0 * CARD_PAD;
-            let mut y = ctx.heading(&BOOK, "আপনার ডাটা", inner, y + CARD_PAD, inner_width);
+            let mut y = ctx.heading(&BOOK, "শর্টকাট ও ডাটা", inner, y + CARD_PAD, inner_width);
             for (index, (icon, title, summary, label, action)) in parts.iter().enumerate() {
                 if index > 0 {
                     y = divider(ctx, inner, inner_width, y + 12.0) + 2.0;
@@ -1279,11 +1279,11 @@ mod app {
             ctx.button(button, label, Action::Feedback, true);
             let y = divider(ctx, inner, inner_width, y + row + 12.0);
 
-            // ব্যবহারের ডাটা পাঠান, what it sends (crate::usage), and the privacy policy as an
+            // The usage switch (crate::usage), what it is for, and the privacy policy as an
             // underlined link on a line of its own.
             let text_width = inner_width - 56.0;
             ctx.text("কিবোর্ড উন্নত করতে সাহায্য করুন", Rect::new(inner, y, text_width, 22.0), Style::new(14.0), INK);
-            let detail = "দিনে একবার শুধু ভার্সন, Windows-এর ভার্সন আর লেআউট যায়। কী লেখা হলো, তা কখনো যায় না।";
+            let detail = "ক্র্যাশ রিপোর্ট, ব্যবহারের পরিসংখ্যান চালু থাকলে কিবোর্ডটিকে আরও উন্নত করা যায়।";
             let link = "প্রাইভেসি পলিসি";
             let line = Style::new(12.5);
             let detail_style = line.wrap();

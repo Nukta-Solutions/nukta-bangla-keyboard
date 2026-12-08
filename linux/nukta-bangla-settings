@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Opens the settings window (nukta_bangla/settings_window.py): what the app launcher's
-"নুকতা বাংলা সেটিংস" runs. The layout menu's সেটিংস… opens the same window."""
+"নুকতা বাংলা সেটিংস" runs. The top-bar menu's সেটিংস opens the same window."""
 
 import os
 import sys

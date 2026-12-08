@@ -5,7 +5,7 @@ import NuktaPhonetic
 ///
 /// The same design as on Windows (the settings preview): the layout switch in the head, beside the
 /// name. With ফোনেটিক two columns: on the left আপডেট, সমস্যা বা মতামত and দরকারি শর্টকাট; on the
-/// right how phonetic typing behaves (লেখার ধরন, শব্দের লিস্ট, লিস্ট দেখানো, আপনার ডাটা). With
+/// right how phonetic typing behaves (লেখার ধরন, শব্দের লিস্ট, লিস্ট দেখানো, শর্টকাট ও ডাটা). With
 /// বিজয় only the left column's cards, across the whole width: Bijoy uses none of the rest.
 /// Windows' সাধারণ সেটিংস card holds only its toggle sound, which the Mac doesn't have, so it is
 /// left out here; the Mac's own keys are shown (⌃ Space, not F12).
@@ -275,7 +275,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         return card
     }
 
-    /// আপনার ডাটা: the user's shortcuts and what the keyboard learned, each with its window.
+    /// শর্টকাট ও ডাটা: the user's shortcuts and what the keyboard learned, each with its window.
     private func yourDataCard(width: CGFloat) -> NSView {
         let inner = width - 32
         let shortcuts = Shortcuts(directory: Settings.dataDirectory).all.count
@@ -291,7 +291,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             return Theme.vstack([titleRow, Self.textAndButton(text, button, width: inner)], spacing: 4)
         }
         let card = Self.card([
-            Theme.heading("book", "আপনার ডাটা"),
+            Theme.heading("book", "শর্টকাট ও ডাটা"),
             part("bolt", "আপনার শর্টকাট করা শব্দ",
                  "ছোট করে লিখলে পুরোটা আসে: asw → আসসালামু আলাইকুম। \(shortcutCount)",
                  DialogButton(title: "যোগ করুন…", brand: false, target: self, action: #selector(openShortcuts(_:)))),
@@ -389,7 +389,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let labelWidth = inner - 40 - 16
         let labels = Theme.vstack([
             Theme.label("কিবোর্ড উন্নত করতে সাহায্য করুন", Fonts.ui(14), Theme.ink),
-            Theme.textWithLink("দিনে একবার নাম-পরিচয় ছাড়া পাঠায়: ভার্সন আর কোন লেআউট চলছে। কী লিখছেন তা কখনো যায় না।", link: "প্রাইভেসি পলিসি",
+            Theme.textWithLink("ক্র্যাশ রিপোর্ট, ব্যবহারের পরিসংখ্যান চালু থাকলে কিবোর্ডটিকে আরও উন্নত করা যায়।", link: "প্রাইভেসি পলিসি",
                                url: Self.privacyURL, width: labelWidth),
         ], spacing: 2)
         labels.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true

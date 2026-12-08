@@ -8,7 +8,7 @@
 - Switching to a নুকতা বাংলা layout asks GitHub at most once a day, while ``autoUpdateCheck`` is on.
   The dialog then waits a day before asking again ("পরে"), and a skipped version is never offered
   again ("বাদ দিন").
-- "এখনই আপডেট দেখুন" in the layout menu asks straight away and always answers.
+- "এখনই দেখুন" in the settings and About windows asks straight away.
 
 What was found and what the user chose live beside the settings, in their own file::
 
@@ -281,22 +281,6 @@ def check_if_due():
             show_if_pending()
         finally:
             _checking.release()
-
-    threading.Thread(target=work, daemon=True).start()
-
-
-def check_now():
-    """"এখনই আপডেট দেখুন": asks GitHub now and always answers — with the update dialog, even for a
-    version skipped before (the user asked), or a short message."""
-    def work():
-        release = fetch_latest()
-        if release is None:
-            open_dialog("--failed")
-            return
-        state = State()
-        state.record(release, time.time())
-        state.save()
-        open_dialog("--update" if is_newer(release.version, current()) else "--latest")
 
     threading.Thread(target=work, daemon=True).start()
 

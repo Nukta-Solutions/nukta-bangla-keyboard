@@ -67,12 +67,23 @@ class WhatItShowsTest(unittest.TestCase):
         self.assertEqual(window.check_text(window.LATEST)[0], "এটাই নতুন ভার্সন।")
         self.assertEqual(window.check_text(window.FOUND)[0], "নতুন ভার্সন এসেছে।")
 
+    def test_the_usage_switch_says_what_it_is_for(self):
+        self.assertEqual(window.USAGE_DETAIL,
+                         "ক্র্যাশ রিপোর্ট, ব্যবহারের পরিসংখ্যান চালু থাকলে কিবোর্ডটিকে আরও উন্নত করা যায়।")
+
+    def test_about_credits_riti_only_with_phonetic(self):
+        from nukta_bangla import about_window
+        self.assertEqual(about_window.credits(False), [])     # Linux ships no font of its own
+        self.assertEqual([c[1] for c in about_window.credits(True)], ["riti · OpenBangla"])
+
     def test_the_same_modes_as_macos_and_windows(self):
         self.assertEqual([m[0] for m in window.MODES], ["phoneticFirst", "smart", "phoneticOnly"])
 
     def test_no_avro_in_what_it_shows(self):
+        from nukta_bangla import about_window
         texts = [t for mode in window.MODES for t in mode[1:]] + [k[1] for k in window.KEYS]
-        texts += [window.USAGE_DETAIL, window.FOOT]
+        texts += [window.USAGE_DETAIL, window.FOOT, about_window.TAGLINE]
+        texts += [t for row in about_window.credits(True) for t in row]
         for text in texts:
             self.assertNotIn("অভ্র", text)
             self.assertNotIn("Avro", text)

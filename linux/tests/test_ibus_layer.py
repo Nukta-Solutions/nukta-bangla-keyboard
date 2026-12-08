@@ -107,54 +107,24 @@ class IBusLayerTests(unittest.TestCase):
         self.assertFalse(handled)                  # ⌃A selects all, as always
         self.assertEqual(e.committed, "কি")
 
-    def test_the_menu_opens_the_feedback_form(self):
-        from nukta_bangla import ibus_engine, updates
-        keys = [p.key for p in self.engine.layout_properties().properties]
-        self.assertIn("feedback", keys)
-        opened = []
-        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
-        try:
-            self.engine.do_property_activate("feedback", IBus.PropState.UNCHECKED)
-        finally:
-            ibus_engine.open_uri = real
-        self.assertEqual(opened, [updates.feedback_url()])
+    def test_the_menu_is_settings_and_about_only(self):
+        """As on macOS, without the dots: GNOME lists the layouts above it itself."""
+        items = self.engine.layout_properties().properties
+        self.assertEqual([(p.key, p.label.get_text()) for p in items],
+                         [("settings", "সেটিংস"), ("about", "নুকতা বাংলা সম্পর্কে")])
+        self.assertTrue(all(p.type == IBus.PropType.NORMAL for p in items))
 
-    def test_the_menu_opens_the_settings_window(self):
+    def test_each_menu_item_opens_its_window(self):
         from nukta_bangla import shortcuts
-        keys = [p.key for p in self.engine.layout_properties().properties]
-        self.assertEqual(keys[:2], ["layout", "settings"])
         opened = []
         real, shortcuts.open_dialog = shortcuts.open_dialog, opened.append
         try:
             self.engine.do_property_activate("settings", IBus.PropState.UNCHECKED)
+            self.engine.do_property_activate("about", IBus.PropState.UNCHECKED)
+            self.engine.do_property_activate("layout:nukta-bangla", IBus.PropState.CHECKED)
         finally:
             shortcuts.open_dialog = real
-        self.assertEqual(opened, ["settings_window"])
-
-    def test_the_menu_switches_usage_data_and_opens_the_privacy_policy(self):
-        import tempfile
-        from nukta_bangla import ibus_engine, updates
-        from nukta_bangla.settings import Settings
-        saved = os.environ.get("XDG_CONFIG_HOME")
-        opened = []
-        real, ibus_engine.open_uri = ibus_engine.open_uri, opened.append
-        try:
-            with tempfile.TemporaryDirectory() as directory:
-                os.environ["XDG_CONFIG_HOME"] = directory
-                states = {p.key: p.state for p in self.engine.layout_properties().properties}
-                self.assertEqual(states["stats"], IBus.PropState.CHECKED)      # on by default
-                self.engine.do_property_activate("stats", IBus.PropState.UNCHECKED)
-                self.assertFalse(Settings().send_usage_stats)
-                states = {p.key: p.state for p in self.engine.layout_properties().properties}
-                self.assertEqual(states["stats"], IBus.PropState.UNCHECKED)
-                self.engine.do_property_activate("privacy", IBus.PropState.UNCHECKED)
-        finally:
-            ibus_engine.open_uri = real
-            if saved is None:
-                os.environ.pop("XDG_CONFIG_HOME", None)
-            else:
-                os.environ["XDG_CONFIG_HOME"] = saved
-        self.assertEqual(opened, [updates.privacy_url()])
+        self.assertEqual(opened, ["settings_window", "about_window"])   # nothing else does a thing
 
     def test_key_release_is_ignored(self):
         e = self.engine

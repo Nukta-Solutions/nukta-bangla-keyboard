@@ -216,31 +216,12 @@ class PhoneticLayerTests(unittest.TestCase):
         e = self.type_keys("sonar")
         self.assertEqual(e.selected, "সোনার")        # smart mode: riti's own choice
 
-    # MARK: the layout menu
+    # MARK: the top-bar menu
 
-    def test_the_layout_menu_marks_the_layout_in_use(self):
+    def test_the_menu_is_the_same_as_bijoys(self):
         self.engine.do_focus_in()
-        menu = self.engine.properties.properties[0]
-        self.assertEqual(menu.type, IBus.PropType.MENU)
-        states = {item.key: item.state for item in menu.sub_properties.properties}
-        self.assertEqual(states["layout:nukta-bangla-phonetic"], IBus.PropState.CHECKED)
-        self.assertEqual(states["layout:nukta-bangla"], IBus.PropState.UNCHECKED)
-
-    def test_picking_the_other_layout_commits_the_word_and_switches(self):
-        switched = []
-
-        class FakeBus:
-            def set_global_engine_async(self, name, *rest):
-                switched.append(name)
-
-        e = self.type_keys("ami")
-        ibus_engine._bus = FakeBus()
-        try:
-            e.do_property_activate("layout:nukta-bangla", IBus.PropState.CHECKED)
-        finally:
-            ibus_engine._bus = None
-        self.assertEqual(switched, ["nukta-bangla"])
-        self.assertEqual(e.committed, "আমি")         # finished with the layout it was typed in
+        keys = [item.key for item in self.engine.properties.properties]
+        self.assertEqual(keys, ["settings", "about"])
 
 
 if __name__ == "__main__":

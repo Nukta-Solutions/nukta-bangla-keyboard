@@ -60,6 +60,9 @@ class Text:
     def new_from_string(cls, text):
         return cls(text)
 
+    def get_text(self):
+        return self.text
+
     def append_attribute(self, *args):
         self.attributes.append(args)
 
@@ -193,7 +196,6 @@ def install():
     # The engines look for updates when they get the focus: never from a test.
     from nukta_bangla import updates
     updates.check_if_due = lambda: None
-    updates.check_now = lambda: None
     # …nor send the usage ping: its file is one of their own, never the real one.
     import tempfile
     from nukta_bangla import usage

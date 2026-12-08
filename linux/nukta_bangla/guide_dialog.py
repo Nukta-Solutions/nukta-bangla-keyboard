@@ -1,5 +1,5 @@
-"""বিজয় লেআউট and ফোনেটিক গাইড: two read-only GTK 3 windows that show how to type. The engine menu's
-"বিজয় লেআউট দেখুন…" (Bijoy) or "ফোনেটিক গাইড দেখুন…" (phonetic) runs one as a process of its own
+"""বিজয় লেআউট and ফোনেটিক গাইড: two read-only GTK 3 windows that show how to type. The settings window's
+"কোন বোতামে কী" (Bijoy) or "কীভাবে লিখবেন" (phonetic) button runs one as a process of its own
 (``open_guide``), so IBus never waits on a window::
 
     python3 -m nukta_bangla.guide_dialog bijoy

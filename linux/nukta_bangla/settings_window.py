@@ -4,13 +4,13 @@ order.
 
     python3 -m nukta_bangla.settings_window
 
-It runs as its own process (``shortcuts.open_dialog("settings_window")``, from the layout menu's
-**সেটিংস…**, or the app launcher ``nukta-bangla-settings``), so IBus never waits for a window and the
+It runs as its own process (``shortcuts.open_dialog("settings_window")``, from the top-bar menu's
+**সেটিংস**, or the app launcher ``nukta-bangla-settings``), so IBus never waits for a window and the
 engines never load GTK. Everything it changes goes to ``settings.json`` (settings.py), which the
 engines re-read on the next focus change.
 
 The head has the layout switch: ফোনেটিক or বিজয়. On Linux the layout is the IBus engine, so the switch
-asks IBus to change the global engine, as the layout menu does. With Bijoy only the cards for both
+asks IBus to change the global engine. With Bijoy only the cards for both
 layouts show (আপডেট, সমস্যা বা মতামত), across the whole width; with phonetic the phonetic cards
 fill a second column.
 
@@ -62,7 +62,7 @@ KEYS = (
 )
 JOINERS = ("+", "বা", "থেকে")
 
-USAGE_DETAIL = "দিনে একবার শুধু ভার্সন, Linux-এর নাম আর লেআউট যায়। কী লেখা হলো, তা কখনো যায় না।"
+USAGE_DETAIL = "ক্র্যাশ রিপোর্ট, ব্যবহারের পরিসংখ্যান চালু থাকলে কিবোর্ডটিকে আরও উন্নত করা যায়।"
 FOOT = "বদলালে সাথে সাথে সব অ্যাপে কাজ করে"
 
 CSS = b"""
@@ -73,6 +73,10 @@ CSS = b"""
 .nukta .faint { color: rgba(255, 255, 255, 0.32); font-size: 12px; }
 .nukta .orange { color: #E87A1E; font-size: 12px; }
 .nukta .heading { font-size: 15px; font-weight: 600; }
+.nukta .big { font-size: 24px; font-weight: 700; }
+.nukta .caption { color: rgba(255, 255, 255, 0.56); font-size: 12px; font-weight: 600; }
+.nukta .pill { background-color: #241C1A; border: 1px solid #2D2827; border-radius: 99px;
+               padding: 2px 10px; font-size: 12px; }
 .nukta .card { background-color: #161110; border: 1px solid #2D2827; border-radius: 10px; }
 .nukta .rule { background-color: #2D2827; min-height: 1px; }
 .nukta button { background-image: none; background-color: #241C1A; border: 1px solid #2D2827;
@@ -181,7 +185,7 @@ def current_engine():
 
 
 def switch_engine(layout):
-    """Asks IBus to type in `layout` from now on, as the layout menu does. False if it couldn't."""
+    """Asks IBus to type in `layout` from now on. False if it couldn't."""
     bus = _bus()
     if bus is None:
         return False
@@ -467,7 +471,7 @@ class SettingsWindow(Gtk.Window if Gtk else object):
         s = self.settings
         feedback = self._button_row("সমস্যা বা পরামর্শ থাকলে আমাদের জানান।", "মতামত দিন",
                                     lambda: self._open_uri(updates.feedback_url()))
-        # ব্যবহারের ডাটা পাঠান, what it sends (usage.py), and the privacy policy underlined.
+        # The usage switch (usage.py), and the privacy policy underlined for what it sends.
         link = Gtk.Label(xalign=0)
         link.set_markup(f'<a href="{GLib.markup_escape_text(updates.privacy_url())}">প্রাইভেসি পলিসি</a>')
         link.get_style_context().add_class("dim")
@@ -544,7 +548,7 @@ class SettingsWindow(Gtk.Window if Gtk else object):
                 "দেখুন…", lambda: open_dialog("learned_dialog"),
                 icon="emblem-favorite-symbolic", title="কিবোর্ড যা শিখেছে"),
         ]
-        return self._card("folder-documents-symbolic", "আপনার ডাটা", rows,
+        return self._card("folder-documents-symbolic", "শর্টকাট ও ডাটা", rows,
                           enabled=self.settings.typing_mode != "phoneticOnly")
 
     # MARK: Doing

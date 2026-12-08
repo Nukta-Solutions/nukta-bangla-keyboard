@@ -1,7 +1,7 @@
 """কিবোর্ড যা শিখেছে: what the keyboard has learned, as a small GTK 3 window. The user can forget a
 word or everything, and export or import it all. The same dialog as on Windows
 (``windows/src/bin/settings/learned.rs``; design: the second dialog in
-``windows/design/settings-preview.html``). The layout menu's "কিবোর্ড যা শিখেছে…" runs it as a process
+``windows/design/settings-preview.html``). The settings window's "কিবোর্ড যা শিখেছে" runs it as a process
 of its own (``shortcuts.open_dialog``), so IBus never waits on a window::
 
     python3 -m nukta_bangla.learned_dialog

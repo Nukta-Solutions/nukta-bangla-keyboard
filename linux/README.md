@@ -10,18 +10,24 @@ one keyboard works at the office (macOS) and at home (Linux):
   likhchi` → আমি বাংলা লিখছি. Same engine (riti), same rules, same settings as the macOS
   [phonetic typing](../README.md#phonetic-typing).
 
-Each is an input source of its own, so Super+Space switches between them like any other keyboard;
-each engine's own menu (where the desktop shows IBus menus — GNOME puts it in the top bar) switches
-to the other as the macOS **নু** menu does.
+Each is an input source of its own, so Super+Space switches between them like any other keyboard.
+Both show **নু.** in the top bar, as the macOS menu bar does, and both have the same menu there (where
+the desktop shows IBus menus; GNOME does): **সেটিংস** and **নুকতা বাংলা সম্পর্কে**. GNOME lists the
+input sources above them, which is where a layout is picked, and adds its own "Show Keyboard Layout"
+below.
 
 ## Settings
 
 A settings window like the macOS and Windows ones: the layout switch (ফোনেটিক / বিজয়) in its head,
 then আপডেট and সমস্যা বা মতামত, and with phonetic the phonetic cards (লেখার ধরন, শব্দের লিস্ট,
-লিস্ট দেখানো, আপনার ডাটা). Open it from the layout menu's **সেটিংস…** or from the app list
+লিস্ট দেখানো, শর্টকাট ও ডাটা). Open it from the top-bar menu's **সেটিংস** or from the app list
 (**নুকতা বাংলা সেটিংস**), or run `nukta-bangla-settings` from the install directory. It needs GTK 3's
 Python bindings, as the other windows do. Two Windows settings have no Linux counterpart: the on/off
 sound, and where the word list opens (IBus places it).
+
+**নুকতা বাংলা সম্পর্কে** in the same menu opens the About window (`about_window.py`): the version, an
+**এখনই দেখুন** update check, and the credits. Linux ships no font of its own, so it credits riti
+alone, and only when phonetic typing is installed.
 
 ## Requirements
 
@@ -53,7 +59,12 @@ linux/install.sh
 ```
 It offers to build riti for phonetic typing (`--with-phonetic` to build without asking,
 `--no-phonetic` to skip it), runs the engine tests, installs into `/usr/share` (asking for sudo once)
-and restarts IBus. Then add the keyboard:
+and restarts IBus. It then adds the layouts to your input sources (GNOME's list in Settings →
+Keyboard, or IBus's own on other desktops), after what is already there, so the keyboard is ready
+at once: **Super+Space** switches to it. Only layouts new to that install are added, so running it
+again, or an update, never brings back one you took out; `uninstall.sh` takes them out again. If it
+cannot reach your list (a bare root shell, an empty GNOME list, no desktop session), it says so,
+and you add the keyboard once yourself:
 
 - **GNOME**: Settings → Keyboard → Input Sources → **+** → Bangla → **নুকতা বাংলা - বিজয়**
 - **KDE**: System Settings → Keyboard → Input Method → IBus → Add Input Method → Bangla → **নুকতা বাংলা - বিজয়**
@@ -93,9 +104,8 @@ It unpacks itself to a temporary directory, offers to install IBus, the Python b
 font with that distro's package manager (apt, dnf, pacman or zypper — it only names what is actually
 missing), runs the engine tests, installs, and restarts IBus. riti travels inside it, so phonetic
 typing works on a machine with no Rust. `--with-deps` installs those packages without asking, for a
-scripted setup; `--user` installs into `~/.local` without root. Adding নুকতা বাংলা in the keyboard
-settings is still a one-time manual step — IBus engines cannot add themselves to someone's
-input-source list.
+scripted setup; `--user` installs into `~/.local` without root. It adds the layouts to the input
+sources too, as `install.sh` does, so there is nothing to set up afterwards.
 
 `package.sh --no-phonetic` leaves riti out, for a package of the Bijoy layout alone.
 
@@ -160,10 +170,10 @@ edited by hand:
 | `englishWord` | `true` (default), `false` | The typed roman word itself as a candidate |
 | `colonIsBisarga` | `false` (default), `true` | `:` types a colon, or ঃ as in Avro. With a colon, ঃ words still come from the list (`dukho` → দুঃখ) |
 | `popupDirection` | `horizontal` (default), `vertical` | The suggestion list as a column or a row; a row also lets ← → move the selection |
-| `autoUpdateCheck` | `true` (default), `false` | Look for a new version once a day (below). Also switched from the layout menu |
-| `sendUsageStats` | `true` (default), `false` | কিবোর্ড উন্নত করতে সাহায্য করুন: once a day a random install id, version, distro, processor and layout; never what was typed. Also switched from the layout menu |
+| `autoUpdateCheck` | `true` (default), `false` | Look for a new version once a day (below) |
+| `sendUsageStats` | `true` (default), `false` | কিবোর্ড উন্নত করতে সাহায্য করুন: once a day a random install id, version, distro, processor and layout, and crash reports; never what was typed |
 
-The settings window and the layout menu keep any key they don't change, unknown ones included. A missing file, a missing key or an
+The settings window keeps any key it doesn't change, unknown ones included. A missing file, a missing key or an
 unrecognised value means that setting's default, and the rest of the file still applies; a file that
 is not valid JSON means all the defaults. The names and values are the ones macOS stores in
 UserDefaults, so one description covers both platforms.
@@ -184,8 +194,8 @@ under "নতুন যা আছে": **ডাউনলোড** downloads the r
 focus, and its buttons only answer clicks. Without GTK 3's Python bindings (`gir1.2-gtk-3.0`) it is
 a desktop notification instead.
 
-The settings window's আপডেট card and the layout menu's **আপডেট** submenu turn the daily check off and on, and **এখনই দেখুন** (in the menu **এখনই আপডেট দেখুন**) checks
-straight away. What the last check found is kept in `~/.config/nukta-bangla/update.json`. To update,
+The settings window's আপডেট card turns the daily check off and on, and **এখনই দেখুন** (there and
+in the About window) checks straight away. What the last check found is kept in `~/.config/nukta-bangla/update.json`. To update,
 run the install command again.
 
 ## How it works
@@ -195,13 +205,15 @@ run the install command again.
 Bijoy — a port of `Sources/NuktaEngine`: `keymap.py` (which key means what), `syllable.py` (one
 syllable in Bijoy order, rendered into Unicode order) and `engine.py` (the state machine).
 `ibus_engine.py` is the IBus front end, the counterpart of `Sources/NuktaInputMethod`, and carries
-the layout menu both engines show.
+the top-bar menu both engines show.
 
 Phonetic — a port of `Sources/NuktaPhonetic`: `riti.py` (riti's C API through `ctypes`, the
 counterpart of `Riti.swift`) and `phonetic.py` (`PhoneticComposer` and the pick memory). Both
 implement [docs/phonetic-spec.md](../docs/phonetic-spec.md), which is what keeps the two platforms
 in step. `ibus_phonetic.py` is the IBus front end, `settings.py` reads and writes the settings file,
-and `settings_window.py` is the settings window (a GTK process of its own, like the other windows).
+`settings_window.py` is the settings window and `about_window.py` the About window (GTK processes
+of their own, like the other windows), and `input_sources.py` adds the layouts to the user's input
+sources when `install.sh` runs.
 
 Two things macOS needs and Linux does not: riti is linked into the macOS binary, while here the same
 Rust crate is built as a shared library (`crate-type = ["staticlib", "cdylib"]`) and loaded at run
@@ -238,7 +250,9 @@ python3 -m unittest discover -s linux/tests      # engine + key-event tests, no 
   platform belongs in both files.**
 - `tests/test_ibus_layer.py` and `tests/test_ibus_phonetic.py` — the IBus front ends against the
   stubs in `tests/fake_ibus.py`: preedit, commits, backspace, shortcut pass-through, the suggestion
-  list, the settings file and the layout menu.
+  list, the settings file and the top-bar menu.
+- `tests/test_input_sources.py` — what installing does to the input-source lists: keeps what is
+  there, adds after it, never twice, and leaves an empty GNOME list alone.
 
 The two phonetic test files need `libnukta_riti.so` and are skipped without it, so the Bijoy tests
 still run on a machine with no Rust. Swift compares strings as canonical equivalents and Python does
@@ -262,10 +276,16 @@ goes to the journal).
 
 - IBus only. Wayland and X11 both work through it, but a desktop using Fcitx5 needs a separate
   front end; the engine code would be reusable as-is.
-- The settings window's layout switch changes IBus's engine, as the layout menu does. GNOME's own
-  indicator may keep showing the input source picked there until the next switch.
-- The layout menu depends on the desktop showing IBus property menus, which GNOME does and some
-  desktops do not. Both layouts are input sources in their own right, so Super+Space always works.
+- The settings window's layout switch changes IBus's engine. GNOME's own indicator may keep
+  showing the input source picked there until the next switch.
+- The top-bar menu depends on the desktop showing IBus property menus, which GNOME does and some
+  desktops do not. The settings window is in the app list too, and both layouts are input sources
+  in their own right, so Super+Space always works.
+- Both layouts show the same **নু.** in the top bar, so the bar does not say which one is on; GNOME's
+  list (click **নু.**) marks it.
+- Adding the layouts at install needs the desktop session of the person installing. Installed from
+  a bare root shell or over ssh, or onto a GNOME whose input-source list is empty, the installer says
+  so and the keyboard is added once by hand.
 - Phonetic typing needs the compiled riti library, so a machine without it (and without Rust) gets
   the Bijoy layout only.
 

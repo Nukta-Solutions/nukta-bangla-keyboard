@@ -6,8 +6,7 @@
 The keys are the ones the macOS build stores, with the same names and values, so one description of
 the settings covers both platforms (linux/README.md lists them). The file is read when the engine
 starts and re-read whenever it changes, so a change takes effect on the next focus change. The
-settings window (settings_window.py) writes it, and so does the layout menu (``autoUpdateCheck``
-and ``sendUsageStats``); it can still be edited by hand.
+settings window (settings_window.py) writes it; it can still be edited by hand.
 
 What riti and the pick memory learn lives in ``~/.local/share/nukta-bangla``.
 """
@@ -121,7 +120,7 @@ class Settings:
         return self._flag("sendUsageStats")
 
     def set_send_usage_stats(self, on):
-        """Written from the layout menu or the settings window, keeping the rest of the file."""
+        """Written from the settings window, keeping the rest of the file."""
         self._write("sendUsageStats", bool(on))
 
     # MARK: Changing them (the settings window)

@@ -7,12 +7,11 @@ characters work the macOS ``ClientWriter`` has to do is needed here.
 
 Bijoy lives here; phonetic typing is ``ibus_phonetic.py``, registered as a second engine so a
 Linux user switches layouts with Super+Space like any other input source. Both engines also carry
-the layout menu below, the counterpart of the macOS **নু** menu, with the update switch and
-"এখনই আপডেট দেখুন" under it. Both engines also run the daily update check when they get the focus
+the top-bar menu below, the counterpart of the macOS **নু.** menu: সেটিংস and নুকতা বাংলা সম্পর্কে.
+Both engines also run the daily update check when they get the focus
 (``updates.py``), which also sends the day's ব্যবহারের ডাটা পাঠান ping (``usage.py``).
 """
 
-import sys
 
 import gi
 
@@ -21,7 +20,6 @@ from gi.repository import GLib, IBus  # noqa: E402
 
 from . import keymap, updates, usage  # noqa: E402
 from .engine import Engine  # noqa: E402
-from .settings import Settings  # noqa: E402
 
 # Physical key → character on a US layout, so Bijoy works whatever XKB layout is underneath
 # (the same reason the macOS build maps key codes rather than characters). Keys are evdev
@@ -96,36 +94,22 @@ SHORTCUT_MASK = (IBus.ModifierType.CONTROL_MASK
 LATIN_PURPOSES = (8, 9)  # PASSWORD, PIN
 
 
-#: The two engines, in the order the layout menu lists them. Each is an input source of its own
-#: in the desktop's keyboard settings; the menu switches between them without going there.
-LAYOUTS = (
-    ("nukta-bangla", "বিজয় লেআউট"),
-    ("nukta-bangla-phonetic", "ফোনেটিক"),
+#: The top-bar menu, as on macOS, without the dots (Asif, 2026-12-08). No layout picker: GNOME
+#: lists the input sources above it, and a second list of the same layouts would only confuse.
+MENU = (
+    ("settings", "সেটিংস"),
+    ("about", "নুকতা বাংলা সম্পর্কে"),
 )
-
-#: The bus this process is connected to, set by `run`. Switching layout from the menu asks IBus to
-#: change the global engine, which only the bus can do.
-_bus = None
-
-
-def open_uri(uri):
-    """Opens a link in the default browser; a failure only goes to the log."""
-    try:
-        gi.require_version("Gio", "2.0")
-        from gi.repository import Gio
-        Gio.AppInfo.launch_default_for_uri(uri, None)
-    except Exception as error:      # no desktop session, no browser: nothing to show the user
-        print(f"নুকতা বাংলা: cannot open {uri} — {error}", file=sys.stderr)
 
 
 class LayoutMenu:
-    """The layout menu both engines show, the counterpart of the macOS **নু** menu.
+    """The top-bar menu both engines show, the counterpart of the macOS **নু.** menu.
 
     IBus calls it a property list. Desktops differ in how much of one they display — GNOME shows
     it in the top bar, some desktops not at all — so it is a convenience, never the only way:
     both layouts are input sources in their own right.
 
-    Each engine declares its own ``do_property_activate`` and calls `switch_layout` from it:
+    Each engine declares its own ``do_property_activate`` and calls `menu_activate` from it:
     PyGObject hooks up a ``do_*`` method only where it is written in the class's own body, not one
     inherited from a plain mixin like this one, and a vfunc it does not hook up is never called.
     """
@@ -134,106 +118,27 @@ class LayoutMenu:
     engine_name = ""
 
     def layout_properties(self):
-        # The icon and tooltip are empty strings rather than None: the bindings take no None here.
-        blank = IBus.Text.new_from_string("")
-        items = IBus.PropList()
-        for name, label in LAYOUTS:
-            items.append(IBus.Property.new(
-                f"layout:{name}", IBus.PropType.RADIO, IBus.Text.new_from_string(label),
-                "", blank, True, True,
-                IBus.PropState.CHECKED if name == self.engine_name else IBus.PropState.UNCHECKED,
-                None))
-        menu = IBus.Property.new("layout", IBus.PropType.MENU,
-                                 IBus.Text.new_from_string("লেআউট"), "",
-                                 IBus.Text.new_from_string("নুকতা বাংলা: কীবোর্ড লেআউট"),
-                                 True, True, IBus.PropState.UNCHECKED, items)
-        properties = IBus.PropList()
-        properties.append(menu)
-        # The settings window (settings_window.py): everything below, and the phonetic settings.
-        properties.append(IBus.Property.new(
-            "settings", IBus.PropType.NORMAL, IBus.Text.new_from_string("সেটিংস…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: সেটিংস"),
-            True, True, IBus.PropState.UNCHECKED, None))
+        """The top-bar menu: সেটিংস and নুকতা বাংলা সম্পর্কে, as on macOS, and nothing else.
 
-        update_items = IBus.PropList()
-        update_items.append(IBus.Property.new(
-            "update:auto", IBus.PropType.TOGGLE,
-            IBus.Text.new_from_string("অটোমেটিক আপডেট"), "", blank, True, True,
-            IBus.PropState.CHECKED if Settings().auto_update_check else IBus.PropState.UNCHECKED,
-            None))
-        update_items.append(IBus.Property.new(
-            "update:check", IBus.PropType.NORMAL, IBus.Text.new_from_string("এখনই আপডেট দেখুন"),
-            "", blank, True, True, IBus.PropState.UNCHECKED, None))
-        # How to type in this layout: a window of its own (guide_dialog.py).
-        bijoy = self.engine_name == "nukta-bangla"
-        properties.append(IBus.Property.new(
-            "guide", IBus.PropType.NORMAL,
-            IBus.Text.new_from_string("কোন বোতামে কী…" if bijoy else "কীভাবে লিখবেন…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: কোন বোতামে কোন অক্ষর" if bijoy
-                                      else "নুকতা বাংলা: ইংরেজি অক্ষরে কীভাবে বাংলা লিখবেন"),
-            True, True, IBus.PropState.UNCHECKED, None))
-        properties.append(IBus.Property.new(
-            "shortcuts", IBus.PropType.NORMAL, IBus.Text.new_from_string("আপনার শর্টকাট করা শব্দ…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: ছোট করে লিখলে পুরোটা আসে (asw → আসসালামু আলাইকুম)"),
-            True, True, IBus.PropState.UNCHECKED, None))
-        properties.append(IBus.Property.new(
-            "learned", IBus.PropType.NORMAL, IBus.Text.new_from_string("কিবোর্ড যা শিখেছে…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: শেখা শব্দ দেখা, মোছা, এক্সপোর্ট আর ইমপোর্ট"),
-            True, True, IBus.PropState.UNCHECKED, None))
-        properties.append(IBus.Property.new(
-            "feedback", IBus.PropType.NORMAL, IBus.Text.new_from_string("সমস্যা বা মতামত জানান…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: ব্রাউজারে মতামতের ফর্ম খুলবে"),
-            True, True, IBus.PropState.UNCHECKED, None))
-        # ব্যবহারের ডাটা পাঠান: the settings key the statistics code obeys (docs/usage-stats-plan.md).
-        properties.append(IBus.Property.new(
-            "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("কিবোর্ড উন্নত করতে সাহায্য করুন"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: দিনে একবার শুধু কিছু তথ্য যায়: ভার্সন, সিস্টেম আর লেআউট। "
-                                      "কী লিখছেন তা কখনো যায় না।"), True, True,
-            IBus.PropState.CHECKED if Settings().send_usage_stats else IBus.PropState.UNCHECKED, None))
-        properties.append(IBus.Property.new(
-            "privacy", IBus.PropType.NORMAL, IBus.Text.new_from_string("প্রাইভেসি পলিসি…"), "",
-            IBus.Text.new_from_string("নুকতা বাংলা: কী পাঠানো হয়, ব্রাউজারে দেখুন"),
-            True, True, IBus.PropState.UNCHECKED, None))
-        properties.append(IBus.Property.new("update", IBus.PropType.MENU,
-                                            IBus.Text.new_from_string("আপডেট"), "",
-                                            IBus.Text.new_from_string("নুকতা বাংলা: আপডেট"),
-                                            True, True, IBus.PropState.UNCHECKED, update_items))
+        GNOME lists the input sources above these itself (that is where the layouts are picked)
+        and adds its own "Show Keyboard Layout" below. Everything the menu used to hold (the
+        guide, shortcuts, update, feedback, the usage switch) is in the settings window.
+        """
+        # The icon and tooltip are empty: the bindings take no None, and GNOME shows no tooltip.
+        blank = IBus.Text.new_from_string("")
+        properties = IBus.PropList()
+        for key, label in MENU:
+            properties.append(IBus.Property.new(
+                key, IBus.PropType.NORMAL, IBus.Text.new_from_string(label), "", blank,
+                True, True, IBus.PropState.UNCHECKED, None))
         return properties
 
     def menu_activate(self, name, state):
-        """A menu item was chosen: a layout, a window, a link, or one of the switches."""
-        if name == "update:auto":
-            Settings().set_auto_update_check(state == IBus.PropState.CHECKED)
-            self.register_properties(self.layout_properties())
-        elif name == "stats":
-            Settings().set_send_usage_stats(state == IBus.PropState.CHECKED)
-            usage.pinger.set_enabled(state == IBus.PropState.CHECKED)
-            self.register_properties(self.layout_properties())
-        elif name == "privacy":
-            open_uri(updates.privacy_url())
-        elif name == "update:check":
-            updates.check_now()
-        elif name == "guide":
-            from .guide_dialog import open_guide
-            open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
-        elif name == "feedback":
-            open_uri(updates.feedback_url())
-        elif name in ("shortcuts", "learned", "settings"):
+        """A menu item was chosen: each opens a window of its own, in a process of its own."""
+        windows = {"settings": "settings_window", "about": "about_window"}
+        if name in windows:
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
-            open_dialog({"shortcuts": "shortcuts_dialog", "learned": "learned_dialog",
-                         "settings": "settings_window"}[name])
-        else:
-            self.switch_layout(name, state)
-
-    def switch_layout(self, name, state):
-        """A layout was chosen from the menu: switch to it, or ignore anything else."""
-        if not name.startswith("layout:"):
-            return
-        target = name[len("layout:"):]
-        if target == self.engine_name or _bus is None:
-            return
-        self._flush()           # finish the word with the layout it was typed in
-        _bus.set_global_engine_async(target, -1, None, None, None)
+            open_dialog(windows[name])
 
 
 class NuktaBanglaEngine(LayoutMenu, IBus.Engine):
@@ -385,10 +290,8 @@ def run(standalone=False):
     `standalone` (``--standalone``) registers the component at run time, for testing the engines
     without installing their XML; IBus itself starts us with ``--ibus``.
     """
-    global _bus
     IBus.init()
     bus = IBus.Bus()
-    _bus = bus
     loop = GLib.MainLoop()
     bus.connect("disconnected", lambda *_: loop.quit())
 

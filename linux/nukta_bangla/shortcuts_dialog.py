@@ -1,6 +1,6 @@
 """আপনার শর্টকাট করা শব্দ: the dialog where the user's shortcuts are added, changed and removed, as a small
-GTK 3 window (the design is the dialog in ``windows/design/settings-preview.html``). The layout
-menu's "আপনার শর্টকাট করা শব্দ…" runs it as a process of its own (``shortcuts.open_dialog``), so IBus never waits on a window::
+GTK 3 window (the design is the dialog in ``windows/design/settings-preview.html``). The settings
+window's "যোগ করুন…" runs it as a process of its own (``shortcuts.open_dialog``), so IBus never waits on a window::
 
     python3 -m nukta_bangla.shortcuts_dialog
 

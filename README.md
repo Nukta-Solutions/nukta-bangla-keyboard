@@ -158,6 +158,7 @@ each release carries only the platforms in it. Their files always have these nam
 | macOS | `NuktaBangla.dmg` | https://github.com/Nukta-Solutions/nukta-bangla-keyboard/releases/latest/download/NuktaBangla.dmg |
 | Windows | `NuktaBangla-Setup.exe` | https://github.com/Nukta-Solutions/nukta-bangla-keyboard/releases/latest/download/NuktaBangla-Setup.exe |
 | Linux | `nukta-bangla-linux.sh` | https://github.com/Nukta-Solutions/nukta-bangla-keyboard/releases/latest/download/nukta-bangla-linux.sh |
+| Linux (Debian, Ubuntu) | `nukta-bangla-linux.deb` | https://github.com/Nukta-Solutions/nukta-bangla-keyboard/releases/latest/download/nukta-bangla-linux.deb |
 
 A `releases/latest/download/…` link only works for a platform that is in the latest release: link the
 website's button for a platform left out of recent releases to its last release's own file (macOS now:
@@ -183,7 +184,8 @@ Pushing a `v*` tag runs [.github/workflows/release.yml](.github/workflows/releas
    certificates and a notarytool profile set up from them, checks the DMG is signed, notarized and
    stapled, and uploads it as `NuktaBangla.dmg`. Without the secrets this job is skipped (see below).
 3. On Ubuntu 22.04, builds riti, runs the Linux tests and `linux/package.sh`, and uploads
-   `nukta-bangla-linux.sh`.
+   `nukta-bangla-linux.sh`, then `linux/package-deb.sh` and uploads `nukta-bangla-linux.deb` (an
+   extra download for Debian and Ubuntu: the update check and the publish check use only the `.sh`).
 4. On Windows, runs `windows\build.ps1` (tests, both DLLs, the installer) and uploads
    `NuktaBangla-Setup.exe`.
 5. Checks all three files are attached, publishes the release, then sets the version and sha256 in

@@ -4,7 +4,8 @@
 The settings window asks first (with a tick that also removes the settings and what the keyboard
 learned), then:
 
-1. runs this copy's ``uninstall.sh`` (install.sh puts it beside the engine): through ``pkexec``,
+1. runs this copy's ``uninstall.sh`` (install.sh puts it beside the engine; a copy installed from the
+   .deb is removed with ``apt-get remove`` instead): through ``pkexec``,
    which asks for the password, for a system install; directly for one made with ``--user``.
    Cancelled at the password, nothing has changed;
 2. as the user, not root: takes both layouts out of the input sources, sends the uninstall signal
@@ -32,13 +33,25 @@ def install_directory():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def command(libdir=None, home=None):
+def owned_by_dpkg(path):
+    """True if the .deb package owns ``path``: that copy must leave through apt, or dpkg keeps
+    listing files that are gone."""
+    try:
+        return subprocess.run(["dpkg", "-S", path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+def command(libdir=None, home=None, owned=owned_by_dpkg):
     """How to run the uninstaller for this copy, or None if there is none beside it (a copy
     installed before install.sh put it there, or one run from the source tree)."""
     libdir = libdir or install_directory()
     script = os.path.join(libdir, "uninstall.sh")
     if not os.path.isfile(script):
         return None
+    if owned(script):
+        return ["pkexec", "apt-get", "remove", "-y", "nukta-bangla"]
     prefix = os.path.dirname(os.path.dirname(libdir))
     home = os.path.join(home or os.path.expanduser("~"), "")
     if libdir.startswith(home):

@@ -134,6 +134,10 @@ back to IPv4, then to `git clone` from github.com, and finally tells you to use 
 installer from Releases. Arguments pass through — `| bash -s -- --user` or `| bash -s -- --with-deps` — and
 `NUKTA_REPO`, `NUKTA_REF` and `NUKTA_URL` point it at a fork, a tag or any other tarball.
 
+On Debian and Ubuntu, Releases also has `nukta-bangla-linux.deb`: `sudo apt install ./nukta-bangla-linux.deb`
+installs it with IBus and the Python bindings, and the settings window's আনইন্সটল removes it with
+`apt-get remove`. `linux/package-deb.sh` builds it (amd64, from the same files `install.sh` installs).
+
 It needs no git and no clone. For a machine with no network, or to install from a fork that is not
 public, use the self-extracting installer above instead.
 

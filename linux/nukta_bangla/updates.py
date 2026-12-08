@@ -61,6 +61,12 @@ def feedback_url():
     return f"{WEBSITE}/feedback?v={current()}&os=linux"
 
 
+def uninstall_form_url():
+    """The form asking why, opened after an uninstall: only the version and the system go in the
+    link."""
+    return f"{WEBSITE}/feedback?kind=uninstall&v={current()}&os=linux"
+
+
 def privacy_url():
     """The website's privacy policy: what ব্যবহারের ডাটা পাঠান sends."""
     return f"{WEBSITE}/privacy"

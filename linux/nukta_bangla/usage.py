@@ -27,6 +27,8 @@ import uuid
 from .settings import Settings, config_directory
 
 PING_URL = "https://nukta-bangla-keyboard.nukta.app/ping"
+#: The uninstall signal: one, as the keyboard is removed (send_uninstall).
+UNINSTALL_URL = "https://nukta-bangla-keyboard.nukta.app/uninstall"
 DAY = 24 * 60 * 60
 STATE_FILE = "usage.json"
 LAYOUTS = ("bijoy", "phonetic")
@@ -82,6 +84,11 @@ def ping_body(install_id, layout, os_text=None, machine=None):
         "arch": processor,
         "layout": layout if layout in LAYOUTS else "bijoy",
     }
+
+
+def uninstall_body(install_id):
+    """The uninstall signal: the install id, the platform and this version, nothing more."""
+    return {"id": install_id, "platform": "linux", "version": current()}
 
 
 # MARK: The file
@@ -221,9 +228,10 @@ class Pinger:
             send(body)
 
 
-def post(body, timeout=15):
-    """Sends a ping. True only for the server's 204. Blocks: call it off the IBus thread."""
-    request = urllib.request.Request(PING_URL, data=json.dumps(body).encode(), method="POST",
+def post(body, timeout=15, url=PING_URL):
+    """Sends a ping (or, with ``url``, the uninstall signal). True only for the server's 204.
+    Blocks: call it off the IBus thread."""
+    request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
                                               "User-Agent": f"NuktaBangla/{current()} (Linux)"})
     try:
@@ -235,3 +243,16 @@ def post(body, timeout=15):
 
 #: The one pinger the engines share.
 pinger = Pinger()
+
+
+def send_uninstall(path=None, settings_path=None, send=None):
+    """The uninstall signal, once, as the keyboard is removed (the settings window's আনইন্সটল).
+    Nothing while ``sendUsageStats`` is off, and nothing for an install that never sent a ping: no
+    id is made for it. ``send`` (the body → True on a 204) is for tests. Blocks for 8 seconds at
+    most."""
+    if not Settings(settings_path).send_usage_stats:
+        return False
+    install_id = State(path).id
+    if install_id is None:
+        return False
+    return (send or (lambda body: post(body, timeout=8, url=UNINSTALL_URL)))(uninstall_body(install_id))

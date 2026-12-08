@@ -92,7 +92,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let foot = Theme.wrapping("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", Fonts.ui(12), Theme.faint, width: full,
                                   alignment: .center)
 
-        let stack = Theme.vstack([head(width: full), columns, foot], spacing: 14)
+        let stack = Theme.vstack([head(width: full), columns, foot, uninstallLink(width: full)], spacing: 14)
         stack.setCustomSpacing(20, after: stack.arrangedSubviews[0])
         stack.edgeInsets = NSEdgeInsets(top: 16, left: Self.pad, bottom: 18, right: Self.pad)
 
@@ -410,6 +410,26 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     @objc private func openFeedback(_ sender: Any?) {
         if let url = Self.feedbackURL { NSWorkspace.shared.open(url) }
+    }
+
+    /// নুকতা বাংলা আনইন্সটল করুন: a small underlined link under everything, not a button, so it
+    /// isn't clicked by mistake (Uninstall.swift asks first).
+    private func uninstallLink(width: CGFloat) -> NSView {
+        let link = NSButton(title: "", target: self, action: #selector(uninstall(_:)))
+        link.isBordered = false
+        link.focusRingType = .none
+        link.attributedTitle = NSAttributedString(string: "নুকতা বাংলা আনইন্সটল করুন", attributes: [
+            .font: Fonts.ui(12), .foregroundColor: Theme.dim,
+            .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: NSColor.hex(0xFFFFFF, 0.25),
+        ])
+        let row = NSStackView(views: [link])
+        row.alignment = .centerY
+        row.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return row
+    }
+
+    @objc private func uninstall(_ sender: Any?) {
+        Uninstall.ask()
     }
 
     // MARK: Changes

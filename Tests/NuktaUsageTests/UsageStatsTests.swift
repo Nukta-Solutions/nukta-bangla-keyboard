@@ -89,4 +89,32 @@ final class UsageStatsTests: XCTestCase {
         for key in UsageStats.oldCountKeys { XCTAssertNil(h.defaults.object(forKey: key)) }
         XCTAssertEqual(Set(h.body().keys), ["id", "platform", "version", "os", "arch", "layout"])
     }
+
+    func testUninstallSignalHasOnlyIDPlatformAndVersion() throws {
+        let h = Harness()
+        let id = h.stats.installID()
+        var finished = false
+        h.stats.sendUninstall(enabled: true, version: "1.0.7") { finished = true }
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(h.requests.count, 1)
+        XCTAssertEqual(h.requests[0].url, UsageStats.uninstallEndpoint)
+        XCTAssertEqual(h.requests[0].httpMethod, "POST")
+        let body = h.body()
+        XCTAssertEqual(Set(body.keys), ["id", "platform", "version"])
+        XCTAssertEqual(body["id"] as? String, id)
+        XCTAssertEqual(body["platform"] as? String, "macos")
+        XCTAssertEqual(body["version"] as? String, "1.0.7")
+    }
+
+    func testNoUninstallSignalWhileOffOrWithoutAnID() {
+        let h = Harness()
+        var finished = 0
+        h.stats.sendUninstall(enabled: true, version: "1.0.7") { finished += 1 }
+        XCTAssertNil(h.stats.savedID, "no id is made for the uninstall signal")
+        _ = h.stats.installID()
+        h.stats.sendUninstall(enabled: false, version: "1.0.7") { finished += 1 }
+        XCTAssertEqual(h.requests.count, 0)
+        XCTAssertEqual(finished, 2)
+    }
 }

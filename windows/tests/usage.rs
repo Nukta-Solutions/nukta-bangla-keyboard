@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use nukta_bangla::settings::Layout;
 use nukta_bangla::update::DAY;
-use nukta_bangla::usage::{is_uuid_v4, ping_json, update_file, uuid_from, Usage, FILE_NAME};
+use nukta_bangla::usage::{is_uuid_v4, ping_json, saved_id, uninstall_json, update_file, uuid_from, Usage, FILE_NAME};
 use serde_json::Value;
 
 fn fresh_directory(name: &str) -> PathBuf {
@@ -92,4 +92,26 @@ fn key_counts_an_older_build_left_are_dropped() {
     let usage = update_file(&directory, |_| {}).unwrap();
     assert_eq!(usage, Usage { id: Some(ID.to_owned()), last_ping: 5 });
     assert_eq!(file_keys(&directory), ["id", "lastPing"]);
+}
+
+#[test]
+fn the_uninstall_signal_has_only_the_id_platform_and_version() {
+    let signal = uninstall_json(ID, "1.0.7");
+    let mut keys: Vec<&str> = signal.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["id", "platform", "version"]);
+    assert_eq!(signal["id"], ID);
+    assert_eq!(signal["platform"], "windows");
+    assert_eq!(signal["version"], "1.0.7");
+}
+
+#[test]
+fn the_uninstall_signal_uses_the_saved_id_and_never_makes_one() {
+    let directory = fresh_directory("uninstall");
+    assert_eq!(saved_id(&directory), None);
+    assert!(!directory.join(FILE_NAME).exists(), "reading must not make the file");
+    fs::write(directory.join(FILE_NAME), format!(r#"{{"id":"{ID}","lastPing":5}}"#)).unwrap();
+    assert_eq!(saved_id(&directory).as_deref(), Some(ID));
+    fs::write(directory.join(FILE_NAME), r#"{"id":"not-a-uuid","lastPing":5}"#).unwrap();
+    assert_eq!(saved_id(&directory), None);
 }

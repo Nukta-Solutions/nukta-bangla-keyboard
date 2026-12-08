@@ -16,10 +16,10 @@ import threading
 
 from . import updates
 from .settings_window import (CHECKING, CSS, FAILED, FOUND, IDLE, LATEST, Gtk, _add_class,
-                              _icon_path, _label, _rule, check_text, phonetic_installed)
+                              _icon_path, _label, _logo, _rule, check_text, phonetic_installed)
 
 if Gtk is not None:
-    from gi.repository import Gdk, GdkPixbuf, GLib
+    from gi.repository import Gdk, GLib
 
 WIDTH = 400
 TAGLINE = "বিজয় লেআউট আর ফোনেটিক টাইপিং, ইউনিকোডে। সব অ্যাপে, একই নিয়মে।"
@@ -48,20 +48,29 @@ class AboutWindow(Gtk.Window if Gtk else object):
         self.connect("key-press-event", self._key)
 
         stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        stack.set_margin_top(34)
+        # A window that can't be resized takes its content's own width, and wrapping labels ask
+        # for almost none: without this it came out narrow, a word to a line.
+        stack.set_size_request(WIDTH - 56, -1)
+        stack.set_margin_top(20)        # 34 on macOS, less the glow's own 14
         stack.set_margin_bottom(24)
         stack.set_margin_start(28)
         stack.set_margin_end(28)
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(_icon_path(), 92, 92)
-            stack.pack_start(Gtk.Image.new_from_pixbuf(pixbuf), False, False, 0)
-        except Exception:
-            pass
-        stack.pack_start(_label("নুকতা বাংলা", "big", xalign=0.5), False, False, 16)
+        logo = _logo(92)
+        if logo is not None:
+            glow = _add_class(Gtk.Box(), "glow")
+            glow.set_halign(Gtk.Align.CENTER)
+            glow.pack_start(logo, False, False, 0)
+            stack.pack_start(glow, False, False, 0)
+        title = _label("নুকতা বাংলা", "big", xalign=0.5)
+        title.set_margin_top(2)         # 16 on macOS, less the glow's 14
+        title.set_margin_bottom(2)
+        stack.pack_start(title, False, False, 0)
         stack.pack_start(_label(f"ভার্সন {updates.bangla_digits(updates.current())}", "dim", xalign=0.5),
                          False, False, 0)
         tagline = _label(TAGLINE, wrap=True, xalign=0.5)
         tagline.set_justify(Gtk.Justification.CENTER)
+        tagline.set_size_request(300, -1)       # two lines, as on macOS
+        tagline.set_halign(Gtk.Align.CENTER)
         tagline.set_margin_top(14)
         stack.pack_start(tagline, False, False, 0)
         chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -82,8 +91,7 @@ class AboutWindow(Gtk.Window if Gtk else object):
         self.add(stack)
 
     def _card(self, caption, *children):
-        card = _add_class(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8), "card")
-        card.set_border_width(12)
+        card = _add_class(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8), "card", "tight")
         card.pack_start(_label(caption, "caption"), False, False, 0)
         for child in children:
             card.pack_start(child, False, False, 0)

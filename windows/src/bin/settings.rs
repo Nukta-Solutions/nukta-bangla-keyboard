@@ -31,7 +31,16 @@
 //! NuktaBanglaSettings.exe --show-bar show the top bar from now on (after every install)
 //! NuktaBanglaSettings.exe --first-install   English, ফোনেটিক for F12, ফোনেটিক আগে typing
 //! NuktaBanglaSettings.exe --disable  remove it
+//! NuktaBanglaSettings.exe --uninstall    আনইন্সটল: asks first, then runs the uninstaller
+//! NuktaBanglaSettings.exe --uninstalled  the uninstaller's: sends the uninstall signal
 //! ```
+//!
+//! আনইন্সটল (settings' link at the very bottom) asks in a small window of its own, where a tick
+//! also removes the settings and what the keyboard learned (the uninstaller removes them if
+//! `uninstall-wipe` is in the data folder). It then runs Windows' uninstaller with `/SILENT`, so
+//! there is no second question, and closes every window of ours. The uninstaller runs
+//! `--uninstalled`, which sends the uninstall signal if ব্যবহারের ডাটা is on, and at its end opens
+//! the website's form asking why (installer/nukta-bangla.iss), the same from Settings → Apps.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -84,6 +93,13 @@ mod app {
     const LEARNED_CLASS: PCWSTR = w!("NuktaBanglaLearned");
     const BIJOY_CLASS: PCWSTR = w!("NuktaBanglaBijoyLayout");
     const PHONETIC_CLASS: PCWSTR = w!("NuktaBanglaPhoneticGuide");
+    const UNINSTALL_CLASS: PCWSTR = w!("NuktaBanglaUninstall");
+    /// Every window of ours: all close before the uninstaller runs.
+    const ALL_CLASSES: [PCWSTR; 8] = [
+        SETTINGS_CLASS, ABOUT_CLASS, UPDATE_CLASS, SHORTCUTS_CLASS, LEARNED_CLASS, BIJOY_CLASS, PHONETIC_CLASS, UNINSTALL_CLASS,
+    ];
+    /// In the data folder: the uninstaller removes the folder too (installer/nukta-bangla.iss).
+    const WIPE_MARKER: &str = "uninstall-wipe";
     /// Re-reads the settings file now and then: the layout can change from the top bar meanwhile.
     const WATCH_TIMER: usize = 1;
     /// The update dialog's buttons start answering a second after it opens.
@@ -110,6 +126,7 @@ mod app {
     const BAR_WIDTH: f32 = 6.0;
     const ABOUT_WIDTH: f32 = 400.0;
     const UPDATE_WIDTH: f32 = 420.0;
+    const UNINSTALL_WIDTH: f32 = 460.0;
     const PAD: f32 = 24.0;
     const GAP: f32 = 16.0;
     const CARD_PAD: f32 = 16.0;
@@ -126,6 +143,8 @@ mod app {
     const MODE_ON: Color = Color(0x2A1A13, 1.0);
     const TOGGLE_OFF: Color = Color(0x3A3230, 1.0);
     const WHITE: Color = Color(0xFFFFFF, 1.0);
+    /// আনইন্সটল করুন: the one red button.
+    const RED: Color = Color(0xC42B1C, 1.0);
 
     const KEYBOARD: Icon = Icon {
         view: 24.0,
@@ -187,6 +206,8 @@ mod app {
         paths: &["M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"],
     };
 
+    const CHECK: Icon = Icon { view: 24.0, paths: &["M20 6 9 17l-5-5"] };
+
     const MODES: [(TypingMode, &str, &str); 3] = [
         (TypingMode::PhoneticFirst, "ফোনেটিক আগে",
          "যেমন লিখবেন, তেমন বসবে। যে শব্দ বাছবেন, পরের বার সেটা আগে আসবে।"),
@@ -237,6 +258,12 @@ mod app {
         Later,
         Skip,
         ReleasePage,
+        /// নুকতা বাংলা আনইন্সটল করুন, at the bottom of settings: opens the question.
+        Uninstall,
+        // The question: its tick (remove the settings too), and its two buttons.
+        UninstallWipe,
+        UninstallConfirm,
+        UninstallCancel,
     }
 
     #[derive(Clone, Copy, PartialEq)]
@@ -248,6 +275,7 @@ mod app {
         Learned,
         BijoyLayout,
         PhoneticGuide,
+        Uninstall,
     }
 
     /// Where the update dialog's ডাউনলোড is.
@@ -321,6 +349,10 @@ mod app {
         learned_count: usize,
         /// The state of the dialog of what the keyboard learned.
         learned: Option<learned::State>,
+        /// The uninstall question: remove the settings and what was learned too.
+        wipe: bool,
+        /// The uninstaller didn't start (Windows' permission prompt said no).
+        uninstall_failed: bool,
     }
 
     thread_local! {
@@ -364,6 +396,11 @@ mod app {
             "--learned" => run_window(Screen::Learned, true),
             "--bijoy-layout" => run_window(Screen::BijoyLayout, true),
             "--phonetic-guide" => run_window(Screen::PhoneticGuide, true),
+            "--uninstall" => run_window(Screen::Uninstall, true),
+            "--uninstalled" => {
+                uninstalled();
+                0
+            }
             _ => run_window(Screen::Settings, true),
         }
     }
@@ -385,6 +422,7 @@ mod app {
             Screen::Learned => (LEARNED_CLASS, "নুকতা বাংলা — কিবোর্ড যা শিখেছে", learned::WIDTH),
             Screen::BijoyLayout => (BIJOY_CLASS, "নুকতা বাংলা — বিজয় লেআউট", guide::BIJOY_WIDTH),
             Screen::PhoneticGuide => (PHONETIC_CLASS, "নুকতা বাংলা — ফোনেটিক গাইড", guide::PHONETIC_WIDTH),
+            Screen::Uninstall => (UNINSTALL_CLASS, "নুকতা বাংলা আনইন্সটল", UNINSTALL_WIDTH),
         };
         unsafe {
             // One window of each: a second start brings the first forward.
@@ -425,7 +463,7 @@ mod app {
             let title = wide(title);
             let style = match screen {
                 Screen::Settings => WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                Screen::About | Screen::Update | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide => {
+                Screen::About | Screen::Update | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide | Screen::Uninstall => {
                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU
                 }
                 // Its text boxes are child windows: drawing stays off them.
@@ -454,6 +492,7 @@ mod app {
                     shortcuts, shortcut_count, dialog,
                     learned_count: if screen == Screen::Settings { learned::learned_count() } else { 0 },
                     learned: (screen == Screen::Learned).then(learned::State::new),
+                    wipe: false, uninstall_failed: false,
                 })
             });
 
@@ -480,7 +519,7 @@ mod app {
                 Screen::Update => {
                     SetTimer(Some(window), GUARD_TIMER, GUARD.as_millis() as u32, None);
                 }
-                Screen::About | Screen::BijoyLayout | Screen::PhoneticGuide => {}
+                Screen::About | Screen::BijoyLayout | Screen::PhoneticGuide | Screen::Uninstall => {}
                 Screen::Shortcuts => shortcuts::focus_code(),
                 Screen::Learned => {
                     // Typing in an app meanwhile learns more: shown as it happens.
@@ -544,6 +583,7 @@ mod app {
                 Screen::Learned => app.learned.as_ref().map_or(400.0, |state| learned::draw(&mut ctx, state)),
                 Screen::BijoyLayout => guide::draw_bijoy(&mut ctx),
                 Screen::PhoneticGuide => guide::draw_phonetic(&mut ctx),
+                Screen::Uninstall => draw_uninstall(&mut ctx, app.wipe, app.uninstall_failed),
             };
             app.height = height;
             height
@@ -560,6 +600,7 @@ mod app {
             Screen::Learned => learned::WIDTH,
             Screen::BijoyLayout => guide::BIJOY_WIDTH,
             Screen::PhoneticGuide => guide::PHONETIC_WIDTH,
+            Screen::Uninstall => UNINSTALL_WIDTH,
         }
     }
 
@@ -911,7 +952,69 @@ mod app {
         }
         let bottom = left_y.max(right_y) + 14.0;
         ctx.text("বদলালে সাথে সাথে সব অ্যাপে কাজ করে", Rect::new(0.0, bottom, SETTINGS_WIDTH, 18.0), Style::new(12.0).align(Align::Center), FAINT);
-        bottom + 18.0 + 18.0
+        // আনইন্সটল: a small underlined link under everything, not a button, so it isn't clicked by
+        // mistake.
+        let link = "নুকতা বাংলা আনইন্সটল করুন";
+        let style = Style::new(12.0);
+        let link_width = ctx.gfx.text_width(link, style) + 2.0;
+        let link_rect = Rect::new((SETTINGS_WIDTH - link_width) / 2.0, bottom + 26.0, link_width, 18.0);
+        let hovered = ctx.hit(link_rect, Action::Uninstall);
+        ctx.text(link, link_rect, style.align(Align::Center), if hovered { INK } else { DIM });
+        ctx.fill(Rect::new(link_rect.left + 1.0, link_rect.top + 16.0, link_width - 2.0, 1.0), 0.0, Color(0xFFFFFF, if hovered { 0.6 } else { 0.25 }));
+        link_rect.top + 18.0 + 18.0
+    }
+
+    /// আনইন্সটল করবেন?: what happens, a tick to remove the settings too (off: they stay, and come
+    /// back with a new install), বাতিল and the red আনইন্সটল করুন.
+    fn draw_uninstall(ctx: &mut Ctx, wipe: bool, failed: bool) -> f32 {
+        let (left, width) = (PAD, UNINSTALL_WIDTH - 2.0 * PAD);
+        let mut y = 22.0;
+        ctx.text("নুকতা বাংলা আনইন্সটল করবেন?", Rect::new(left, y, width, 28.0), Style::new(19.0).weight(700), INK);
+        y += 36.0;
+        let lead = "কিবোর্ডটা এই কম্পিউটার থেকে সরে যাবে। পরে আবার চাইলে ওয়েবসাইট থেকে নামাতে পারবেন।";
+        let style = Style::new(12.5).wrap();
+        let height = ctx.height(lead, style, width);
+        ctx.text(lead, Rect::new(left, y, width, height), style, DIM);
+        y += height + 16.0;
+
+        // The tick, and its label: either one ticks it.
+        let label = "আমার সেটিংস আর কিবোর্ড যা শিখেছে, সেগুলোও মুছে দিন";
+        let label_style = Style::new(13.0).wrap();
+        let label_width = width - 26.0;
+        let height = ctx.height(label, label_style, label_width).max(20.0);
+        let hovered = ctx.hit(Rect::new(left, y, width, height), Action::UninstallWipe);
+        let tick = Rect::new(left, y + 2.0, 16.0, 16.0);
+        if wipe {
+            ctx.brand(tick, 4.0);
+            ctx.icon(&CHECK, tick.left + 2.0, tick.top + 2.0, 12.0, WHITE);
+        } else {
+            ctx.fill(tick, 4.0, BOX);
+            ctx.outline(tick, 4.0, if hovered { DIM } else { FAINT });
+        }
+        ctx.text(label, Rect::new(left + 26.0, y, label_width, height), label_style, INK);
+        y += height + 14.0;
+
+        if failed {
+            let message = "আনইন্সটল শুরু হয়নি: Windows-এর অনুমতি লাগে। আবার চেষ্টা করুন।";
+            let height = ctx.height(message, style, width);
+            ctx.text(message, Rect::new(left, y, width, height), style, ORANGE);
+            y += height + 12.0;
+        }
+        y += 4.0;
+
+        // বাতিল, then the red আনইন্সটল করুন, on the right.
+        let (go, cancel) = ("আনইন্সটল করুন", "বাতিল");
+        let go_width = ctx.gfx.text_width(go, Style::new(13.0).weight(600)) + 32.0;
+        let cancel_width = ctx.gfx.text_width(cancel, Style::new(13.0)) + 32.0;
+        let go_rect = Rect::new(left + width - go_width, y, go_width, 34.0);
+        let hovered = ctx.hit(go_rect, Action::UninstallConfirm);
+        ctx.fill(go_rect, 6.0, RED);
+        if hovered {
+            ctx.fill(go_rect, 6.0, Color(0xFFFFFF, 0.1));
+        }
+        ctx.text(go, go_rect, Style::new(13.0).weight(600).align(Align::Center), WHITE);
+        ctx.button(Rect::new(go_rect.left - 8.0 - cancel_width, y, cancel_width, 34.0), cancel, Action::UninstallCancel, true);
+        y + 34.0 + 22.0
     }
 
     /// ফোনেটিক / বিজয় in the head, each with its icon; under it the key that switches Bangla on and
@@ -1529,6 +1632,20 @@ mod app {
                 return;
             }
             Action::Download | Action::Later | Action::Skip | Action::ReleasePage => return update_choice(action),
+            Action::Uninstall => return run_self("--uninstall"),
+            Action::UninstallConfirm => return start_uninstall(),
+            Action::UninstallCancel => {
+                if let Some(window) = with_app(|app| app.window) {
+                    unsafe {
+                        let _ = DestroyWindow(window);
+                    }
+                }
+                return;
+            }
+            Action::UninstallWipe => {
+                with_app(|app| app.wipe = !app.wipe);
+                return refresh();
+            }
             _ => {}
         }
         with_app(|app| {
@@ -1577,6 +1694,71 @@ mod app {
                 ShellExecuteW(None, w!("open"), PCWSTR(program.as_ptr()), PCWSTR(argument.as_ptr()), PCWSTR::null(), SW_SHOWNORMAL);
             }
         }
+    }
+
+    /// আনইন্সটল করুন: leaves the marker if the settings go too, runs Windows' uninstaller without
+    /// its own question (`/SILENT`; it asks for Windows' permission), and closes every window of
+    /// ours so nothing of the program is in use. If the uninstaller didn't start, says so.
+    fn start_uninstall() {
+        let wipe = with_app(|app| app.wipe).unwrap_or(false);
+        let marker = win::data_directory().join(WIPE_MARKER);
+        if wipe {
+            let _ = std::fs::write(&marker, b"");
+        } else {
+            let _ = std::fs::remove_file(&marker);
+        }
+        let started = uninstaller().is_some_and(|path| {
+            let path = wide(&path.to_string_lossy());
+            // ShellExecute's success is any value above 32.
+            unsafe { ShellExecuteW(None, w!("open"), PCWSTR(path.as_ptr()), w!("/SILENT"), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize > 32
+        });
+        if !started {
+            let _ = std::fs::remove_file(&marker);
+            with_app(|app| app.uninstall_failed = true);
+            return refresh();
+        }
+        for class in ALL_CLASSES {
+            unsafe {
+                if let Ok(window) = FindWindowW(class, None) {
+                    let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+    }
+
+    /// Inno Setup's uninstaller beside this program: unins000.exe, or the newest unins*.exe.
+    fn uninstaller() -> Option<std::path::PathBuf> {
+        let folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
+        let first = folder.join("unins000.exe");
+        if first.exists() {
+            return Some(first);
+        }
+        let mut found: Vec<_> = std::fs::read_dir(&folder)
+            .ok()?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|path| {
+                let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                name.starts_with("unins") && name.ends_with(".exe")
+            })
+            .collect();
+        found.sort();
+        found.pop()
+    }
+
+    /// `--uninstalled`, run by the uninstaller before it removes the files: the uninstall signal
+    /// (`usage::send_uninstall`), only while ব্যবহারের ডাটা is on, waited for 8 seconds at most so
+    /// an uninstall without internet isn't held up.
+    fn uninstalled() {
+        let directory = win::data_directory();
+        if !Settings::new(&directory).send_usage_stats() {
+            return;
+        }
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            nukta_bangla::usage::send_uninstall(&directory);
+            let _ = done.send(());
+        });
+        let _ = wait.recv_timeout(Duration::from_secs(8));
     }
 
     fn open_url(url: &str) {
@@ -1783,6 +1965,9 @@ mod app {
                             Screen::Update => {
                                 draw_update(&mut ctx, app.release.as_ref(), app.opened.elapsed() >= GUARD, app.download);
                             }
+                            Screen::Uninstall => {
+                                draw_uninstall(&mut ctx, app.wipe, app.uninstall_failed);
+                            }
                         }
                         hits = ctx.hits;
                         // The scrollbar, over everything, when the content doesn't fit.
@@ -1871,7 +2056,7 @@ mod app {
             WM_KEYDOWN if wparam.0 as u16 == VK_ESCAPE.0 => {
                 // Esc closes the About box; in the update dialog it is "পরে".
                 match with_app(|app| app.screen) {
-                    Some(Screen::About | Screen::Shortcuts | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide) => unsafe {
+                    Some(Screen::About | Screen::Shortcuts | Screen::Learned | Screen::BijoyLayout | Screen::PhoneticGuide | Screen::Uninstall) => unsafe {
                         let _ = DestroyWindow(window);
                     },
                     Some(Screen::Update) if !guarded() => update_choice(Action::Later),

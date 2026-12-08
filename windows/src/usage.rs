@@ -29,6 +29,8 @@ use crate::update::DAY;
 
 pub const FILE_NAME: &str = "usage.json";
 pub const PING_URL: &str = "https://nukta-bangla-keyboard.nukta.app/ping";
+/// The uninstall signal: one, sent as the keyboard is removed (`send_uninstall`).
+pub const UNINSTALL_URL: &str = "https://nukta-bangla-keyboard.nukta.app/uninstall";
 
 /// What usage.json holds. Key counts a 1.0.6 test build left there are read past and, at the
 /// next write, dropped.
@@ -86,6 +88,17 @@ pub fn ping_json(id: &str, version: &str, os: &str, arch: &str, layout: Layout) 
         "arch": arch,
         "layout": layout.name(),
     })
+}
+
+/// The uninstall signal's body: the install id, the platform and this version, nothing more.
+pub fn uninstall_json(id: &str, version: &str) -> Value {
+    json!({ "id": id, "platform": "windows", "version": version })
+}
+
+/// The install id usage.json holds, without making one: an install that never sent a ping has no
+/// id, and no uninstall signal either.
+pub fn saved_id(directory: &Path) -> Option<String> {
+    std::fs::read(directory.join(FILE_NAME)).ok().and_then(|data| Usage::parse(&data).id)
 }
 
 /// A UUID version 4 from 16 random bytes, lower case.
@@ -170,6 +183,16 @@ pub fn ping_if_due(directory: &Path, layout: Layout, now: u64) {
     let body = ping_json(&id, crate::update::CURRENT, &os, arch, layout).to_string();
     // Sent once; a failure waits for the next day's ping.
     let _ = crate::update::post_json(PING_URL, &body);
+}
+
+/// The uninstall signal, once, as the keyboard is removed (`NuktaBanglaSettings.exe
+/// --uninstalled`, run by the uninstaller). Only while the setting is on, and only for an install
+/// that has an id. Blocks for up to about 30 seconds: the caller waits less.
+#[cfg(windows)]
+pub fn send_uninstall(directory: &Path) {
+    let Some(id) = saved_id(directory) else { return };
+    let body = uninstall_json(&id, crate::update::CURRENT).to_string();
+    let _ = crate::update::post_json(UNINSTALL_URL, &body);
 }
 
 /// A new install id from the system's random number generator.

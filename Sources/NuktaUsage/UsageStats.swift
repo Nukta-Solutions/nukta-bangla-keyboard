@@ -13,6 +13,8 @@ public final class UsageStats {
     public static let shared = UsageStats()
 
     public static let endpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/ping")!
+    /// The uninstall signal: one, as the keyboard is removed (`sendUninstall`).
+    public static let uninstallEndpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/uninstall")!
     /// How long between pings.
     public static let day: TimeInterval = 24 * 60 * 60
 
@@ -73,6 +75,36 @@ public final class UsageStats {
             "id": ping.id, "platform": ping.platform, "version": ping.version, "os": ping.os, "arch": ping.arch,
             "layout": ping.layout,
         ], options: [.sortedKeys])
+    }
+
+    // MARK: Uninstalling
+
+    /// The uninstall signal, once, as the keyboard is removed: the install id, the platform and
+    /// this version, nothing more. Nothing while the setting is off, and nothing for an install
+    /// that never sent a ping (no id is made for it). `done` is called on the main queue when the
+    /// answer comes or nothing was sent.
+    public func sendUninstall(enabled: Bool, version: String, done: @escaping () -> Void) {
+        guard enabled, let id = savedID, let body = try? Self.uninstallJSON(id: id, version: version) else {
+            return done()
+        }
+        var request = URLRequest(url: Self.uninstallEndpoint, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: 8)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        transport(request) { _ in done() }
+    }
+
+    /// The uninstall signal's JSON body.
+    public static func uninstallJSON(id: String, version: String) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["id": id, "platform": "macos", "version": version],
+                                   options: [.sortedKeys])
+    }
+
+    /// The install id kept so far, without making one.
+    public var savedID: String? {
+        guard let id = defaults.string(forKey: "usageID"), UUID(uuidString: id) != nil else { return nil }
+        return id
     }
 
     /// This install's random id, made the first time it is needed and kept from then on. It says

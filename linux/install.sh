@@ -173,8 +173,12 @@ python3 -m unittest discover -s tests -q
 echo "Installing to $LIBDIR…"
 "${SUDO[@]}" install -d "$LIBDIR/nukta_bangla" "$LIBDIR/icons" "$COMPONENTDIR"
 "${SUDO[@]}" install -m 644 nukta_bangla/*.py "$LIBDIR/nukta_bangla/"
-"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg "$LIBDIR/icons/"
+# nukta-bangla.svg is the square icon (launcher, IBus lists); nu-logo.svg the 37 × 28 logo the
+# windows draw, as on macOS and Windows.
+"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg icons/nu-logo.svg "$LIBDIR/icons/"
 "${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla nukta-bangla-settings "$LIBDIR/"
+# The settings window's আনইন্সটল runs this copy's uninstaller (nukta_bangla/uninstall.py).
+"${SUDO[@]}" install -m 755 uninstall.sh "$LIBDIR/"
 # MIT: ship the notice with the installed copy. ../LICENSE in a clone, ./LICENSE in a package.
 for license in ../LICENSE LICENSE; do
     [[ -f $license ]] && { "${SUDO[@]}" install -m 644 "$license" "$LIBDIR/LICENSE"; break; }

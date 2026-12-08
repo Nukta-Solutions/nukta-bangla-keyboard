@@ -108,6 +108,8 @@ Filename: "{app}\NuktaBanglaSettings.exe"; Description: "সেটিংস খ�
 [UninstallRun]
 Filename: "{app}\NuktaBangla.exe"; Parameters: "--quit"; RunOnceId: "CloseBar"; Flags: waituntilterminated
 Filename: "{app}\NuktaBanglaSettings.exe"; Parameters: "--disable"; RunOnceId: "RemoveFromKeyboards"; Flags: waituntilterminated
+; The uninstall signal, if ব্যবহারের ডাটা is on (waits 8 seconds at most).
+Filename: "{app}\NuktaBanglaSettings.exe"; Parameters: "--uninstalled"; RunOnceId: "UninstallSignal"; Flags: waituntilterminated runhidden
 
 [Code]
 var
@@ -128,4 +130,25 @@ end;
 function IsFreshInstall: Boolean;
 begin
   Result := FreshInstall;
+end;
+
+// After an uninstall, from settings' আনইন্সটল or from Settings → Apps: the settings and what the
+// keyboard learned go only if settings' tick asked for it (it leaves uninstall-wipe in the data
+// folder); otherwise they stay, as before, for a later install. Then the website's form asking
+// why opens, through Explorer, so the browser runs as the signed-in user and not elevated like
+// this uninstaller. Only the version and the system go in the link.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+  Code: Integer;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Data := ExpandConstant('{userappdata}\Nukta Bangla');
+    if FileExists(Data + '\uninstall-wipe') then
+      DelTree(Data, True, True, True);
+    Exec(ExpandConstant('{win}\explorer.exe'),
+      '"https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback?kind=uninstall&v={#AppVersion}&os=windows"',
+      '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
 end;

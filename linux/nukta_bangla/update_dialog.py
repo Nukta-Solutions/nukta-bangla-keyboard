@@ -52,10 +52,10 @@ CSS = b"""
 """
 
 
-def _icon_path():
-    """The নু logo: icons/ beside the package, installed or in a clone."""
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "icons", "nukta-bangla.svg")
+def _icon_path(name="nukta-bangla.svg"):
+    """The নু. icon (square, for the window and notifications) or, with "nu-logo.svg", the 37 × 28
+    logo drawn in the window: icons/ beside the package, installed or in a clone."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", name)
 
 
 def _label(text, *classes, wrap=False):
@@ -144,7 +144,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
     def _head(self, title, subtitle):
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         try:
-            logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(_icon_path(), 62, 47, True)
+            logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(_icon_path("nu-logo.svg"), 62, 47, True)
             head.pack_start(Gtk.Image.new_from_pixbuf(logo), False, False, 0)
         except GLib.Error:
             pass

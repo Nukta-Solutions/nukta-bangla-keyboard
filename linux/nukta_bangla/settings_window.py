@@ -14,6 +14,9 @@ asks IBus to change the global engine. With Bijoy only the cards for both
 layouts show (আপডেট, সমস্যা বা মতামত), across the whole width; with phonetic the phonetic cards
 fill a second column.
 
+At the very bottom, a small link: নুকতা বাংলা আনইন্সটল করুন (uninstall.py) asks first, then
+removes the keyboard and opens the website's form asking why.
+
 What Windows has and Linux leaves out: the on/off sound (the desktop switches input sources, and
 plays no sound of ours) and where the word list opens (IBus places it).
 """
@@ -30,7 +33,7 @@ try:
 except (ImportError, ValueError):
     Gtk = None
 
-from . import updates
+from . import uninstall, updates
 from .settings import Settings, data_directory
 
 WIDTH = 860
@@ -64,6 +67,11 @@ JOINERS = ("+", "বা", "থেকে")
 
 USAGE_DETAIL = "ক্র্যাশ রিপোর্ট, ব্যবহারের পরিসংখ্যান চালু থাকলে কিবোর্ডটিকে আরও উন্নত করা যায়।"
 FOOT = "বদলালে সাথে সাথে সব অ্যাপে কাজ করে"
+UNINSTALL_LINK = "নুকতা বাংলা আনইন্সটল করুন"
+UNINSTALL_QUESTION = "নুকতা বাংলা আনইন্সটল করবেন?"
+UNINSTALL_LEAD = ("কিবোর্ডটা এই কম্পিউটার থেকে সরে যাবে। এর জন্য আপনার পাসওয়ার্ড লাগতে পারে। "
+                  "পরে আবার চাইলে ওয়েবসাইট থেকে নামাতে পারবেন।")
+UNINSTALL_WIPE = "আমার সেটিংস আর কিবোর্ড যা শিখেছে, সেগুলোও মুছে দিন"
 
 CSS = b"""
 .nukta { background-color: #0D0807; color: rgba(255, 255, 255, 0.92); }
@@ -74,10 +82,17 @@ CSS = b"""
 .nukta .orange { color: #E87A1E; font-size: 12px; }
 .nukta .heading { font-size: 15px; font-weight: 600; }
 .nukta .big { font-size: 24px; font-weight: 700; }
-.nukta .caption { color: rgba(255, 255, 255, 0.56); font-size: 12px; font-weight: 600; }
+.nukta .caption { color: #E87A1E; font-size: 12px; font-weight: 600; }
+/* The About window's glow behind the logo (Mac: Glow, 80 by 52 wider than the logo). */
+.nukta .glow { background-image: radial-gradient(ellipse closest-side, rgba(232, 122, 30, 0.28),
+                                                 rgba(232, 122, 30, 0)); padding: 14px 40px; }
 .nukta .pill { background-color: #241C1A; border: 1px solid #2D2827; border-radius: 99px;
                padding: 2px 10px; font-size: 12px; }
-.nukta .card { background-color: #161110; border: 1px solid #2D2827; border-radius: 10px; }
+/* The space inside a card is CSS padding: a styled GtkBox ignores set_border_width, and the rows
+   then ran up to the border and past it. */
+.nukta .card { background-color: #161110; border: 1px solid #2D2827; border-radius: 10px;
+               padding: 14px 16px; }
+.nukta .card.tight { padding: 12px 14px; }
 .nukta .rule { background-color: #2D2827; min-height: 1px; }
 .nukta button { background-image: none; background-color: #241C1A; border: 1px solid #2D2827;
                 box-shadow: none; text-shadow: none; border-radius: 6px; padding: 6px 14px; }
@@ -107,6 +122,13 @@ CSS = b"""
 .nukta switch slider { background-image: none; background-color: #FFFFFF; border: none;
                        border-radius: 99px; min-width: 18px; min-height: 18px; box-shadow: none; }
 .nukta label link:link, .nukta label link:visited { color: rgba(255, 255, 255, 0.92); }
+/* Uninstall: the small link under everything, and the question's one red button. */
+.nukta button.link { background-color: transparent; border: none; padding: 0 4px; }
+.nukta button.link label { color: rgba(255, 255, 255, 0.56); font-size: 12px; }
+.nukta button.link:hover label { color: rgba(255, 255, 255, 0.92); }
+.nukta button.red { background-color: #C42B1C; border-color: transparent; }
+.nukta button.red:hover { background-color: #D4392A; }
+.nukta button.red label { color: #FFFFFF; font-weight: 600; }
 """
 
 
@@ -232,9 +254,19 @@ def _rule():
     return _add_class(rule, "rule")
 
 
-def _icon_path():
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "icons", "nukta-bangla.svg")
+def _icon_path(name="nukta-bangla.svg"):
+    """The square নু. icon (the window's own icon), or "nu-logo.svg": the 37 × 28 logo the windows
+    draw, the same as Resources/nu-icon.svg on macOS and Windows."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", name)
+
+
+def _logo(width):
+    """The brand logo `width` pixels wide, at its own 37 × 28 shape; None if it can't be read."""
+    try:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(_icon_path("nu-logo.svg"), width, -1, True)
+        return Gtk.Image.new_from_pixbuf(pixbuf)
+    except Exception:
+        return None
 
 
 class SettingsWindow(Gtk.Window if Gtk else object):
@@ -308,6 +340,15 @@ class SettingsWindow(Gtk.Window if Gtk else object):
             columns.pack_start(right, False, False, 0)
         stack.pack_start(columns, False, False, 0)
         stack.pack_start(_label(FOOT, "faint", xalign=0.5), False, False, 0)
+        # Not a button: a small underlined link, so it isn't clicked by mistake.
+        link = _add_class(Gtk.Button(), "link")
+        link.set_relief(Gtk.ReliefStyle.NONE)
+        text = Gtk.Label()
+        text.set_markup(f"<u>{GLib.markup_escape_text(UNINSTALL_LINK)}</u>")
+        link.add(text)
+        link.set_halign(Gtk.Align.CENTER)
+        link.connect("clicked", self._uninstall)
+        stack.pack_start(link, False, False, 0)
 
         self.scroller.add(stack)
         self.scroller.show_all()
@@ -316,11 +357,9 @@ class SettingsWindow(Gtk.Window if Gtk else object):
     def _head(self):
         """Logo, name and version on the left; the layout switch on the right."""
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(_icon_path(), 49, 49)
-            head.pack_start(Gtk.Image.new_from_pixbuf(pixbuf), False, False, 0)
-        except Exception:
-            pass
+        logo = _logo(49)
+        if logo is not None:
+            head.pack_start(logo, False, False, 0)
         brand = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         brand.set_valign(Gtk.Align.CENTER)
         brand.pack_start(_label("নুকতা বাংলা", "name"), False, False, 0)
@@ -376,7 +415,6 @@ class SettingsWindow(Gtk.Window if Gtk else object):
 
     def _card(self, icon, title, rows, enabled=True):
         card = _add_class(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), "card")
-        card.set_border_width(16)
         heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         heading.pack_start(_icon(icon, 15), False, False, 0)
         heading.pack_start(_label(title, "heading"), False, False, 0)
@@ -605,6 +643,79 @@ class SettingsWindow(Gtk.Window if Gtk else object):
             self.check = LATEST
         self._render()
         return False
+
+    # MARK: আনইন্সটল
+
+    def _uninstall(self, _button):
+        """Asks first (বাতিল is the default), then runs the uninstaller off the window's thread."""
+        dialog = Gtk.Dialog(title="নুকতা বাংলা আনইন্সটল", transient_for=self, modal=True)
+        _add_class(dialog, "nukta")
+        dialog.set_resizable(False)
+        box = dialog.get_content_area()
+        box.set_spacing(12)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{side}")(20)
+        box.pack_start(_label(UNINSTALL_QUESTION, "heading"), False, False, 0)
+        lead = _label(UNINSTALL_LEAD, "dim", wrap=True)
+        lead.set_max_width_chars(52)
+        box.pack_start(lead, False, False, 0)
+        tick = Gtk.CheckButton(label=UNINSTALL_WIPE)
+        box.pack_start(tick, False, False, 0)
+        dialog.add_button("বাতিল", Gtk.ResponseType.CANCEL)
+        _add_class(dialog.add_button("আনইন্সটল করুন", Gtk.ResponseType.OK), "red")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.show_all()
+        dialog.get_widget_for_response(Gtk.ResponseType.CANCEL).grab_focus()
+        answer = dialog.run()
+        wipe = tick.get_active()
+        dialog.destroy()
+        if answer != Gtk.ResponseType.OK:
+            return
+        argv = uninstall.command()
+        if argv is None:
+            self._tell("আনইন্সটল হলো না",
+                       "এখান থেকে সরানো যাচ্ছে না। টার্মিনালে নুকতা বাংলার uninstall.sh চালিয়ে সরান।")
+            return
+        self.set_sensitive(False)
+
+        def work():
+            code = uninstall.run(argv)
+            if code == 0:
+                uninstall.finish(wipe)
+            GLib.idle_add(self._uninstalled, code)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _uninstalled(self, code):
+        self.set_sensitive(True)
+        if code in uninstall.CANCELLED:
+            return False
+        if code != 0:
+            self._tell("আনইন্সটল হলো না", "কিবোর্ডটা সরানো গেল না। আবার চেষ্টা করুন।")
+            return False
+        self._open_uri(updates.uninstall_form_url())
+        self._tell("নুকতা বাংলা সরানো হয়েছে",
+                   "কিবোর্ডের তালিকা থেকেও সরানো হয়েছে। ব্রাউজারে একটা ছোট ফর্ম খুলছে। "
+                   "কেন সরালেন জানালে আমাদের উপকার হবে, না চাইলে বন্ধ করে দিন।")
+        self.destroy()
+        return False
+
+    def _tell(self, title, text):
+        dialog = Gtk.Dialog(title="নুকতা বাংলা", transient_for=self, modal=True)
+        _add_class(dialog, "nukta")
+        dialog.set_resizable(False)
+        box = dialog.get_content_area()
+        box.set_spacing(10)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{side}")(20)
+        box.pack_start(_label(title, "heading"), False, False, 0)
+        body = _label(text, "dim", wrap=True)
+        body.set_max_width_chars(52)
+        box.pack_start(body, False, False, 0)
+        dialog.add_button("ঠিক আছে", Gtk.ResponseType.OK)
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
 
     def _focused(self, *_):
         changed = self.settings.reload_if_changed()

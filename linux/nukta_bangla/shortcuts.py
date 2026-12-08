@@ -102,8 +102,8 @@ class Shortcuts:
 
 
 def open_dialog(module="shortcuts_dialog"):
-    """Runs a dialog (shortcuts_dialog.py, or learned_dialog.py) on its own, so IBus never waits
-    for a window, and the engine never loads GTK."""
+    """Runs a window (shortcuts_dialog.py, learned_dialog.py or settings_window.py) on its own, so
+    IBus never waits for a window, and the engine never loads GTK."""
     package_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     environment = dict(os.environ)
     environment["PYTHONPATH"] = os.pathsep.join(

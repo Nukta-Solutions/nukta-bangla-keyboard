@@ -11,6 +11,7 @@ SUDO=()
 
 "${SUDO[@]}" rm -rf "$PREFIX/share/ibus-nukta-bangla"
 "${SUDO[@]}" rm -f "$PREFIX/share/ibus/component/nukta-bangla.xml"
+"${SUDO[@]}" rm -f "$PREFIX/share/applications/nukta-bangla-settings.desktop"
 
 if command -v ibus >/dev/null; then
     # The engine process survives `ibus restart`, and would keep running from the files just

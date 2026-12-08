@@ -5,9 +5,9 @@
 
 The keys are the ones the macOS build stores, with the same names and values, so one description of
 the settings covers both platforms (linux/README.md lists them). The file is read when the engine
-starts and re-read whenever it changes, so an edit takes effect on the next focus change — there is
-no settings window on Linux. The keys the engine writes itself are ``autoUpdateCheck`` and
-``sendUsageStats``, switched from the layout menu.
+starts and re-read whenever it changes, so a change takes effect on the next focus change. The
+settings window (settings_window.py) writes it, and so does the layout menu (``autoUpdateCheck``
+and ``sendUsageStats``); it can still be edited by hand.
 
 What riti and the pick memory learn lives in ``~/.local/share/nukta-bangla``.
 """
@@ -117,13 +117,34 @@ class Settings:
 
     @property
     def send_usage_stats(self):
-        """ব্যবহারের ডাটা পাঠান (usage.py). On unless turned off; while off, no key is counted and
-        no ping is sent."""
+        """ব্যবহারের ডাটা পাঠান (usage.py). On unless turned off; while off, no ping is sent."""
         return self._flag("sendUsageStats")
 
     def set_send_usage_stats(self, on):
-        """Written from the layout menu, keeping the rest of the file as it is."""
+        """Written from the layout menu or the settings window, keeping the rest of the file."""
         self._write("sendUsageStats", bool(on))
+
+    # MARK: Changing them (the settings window)
+
+    def set_typing_mode(self, mode):
+        if mode in _MODES:
+            self._write("typingMode", mode)
+
+    def set_autocorrect(self, on):
+        self._write("autocorrect", bool(on))
+
+    def set_emoji(self, on):
+        self._write("emoji", bool(on))
+
+    def set_english_word(self, on):
+        self._write("englishWord", bool(on))
+
+    def set_colon_is_bisarga(self, on):
+        self._write("colonIsBisarga", bool(on))
+
+    def set_popup_direction(self, direction):
+        if direction in _DIRECTIONS:
+            self._write("popupDirection", direction)
 
     def phonetic_options(self):
         """These settings as the composer's options."""

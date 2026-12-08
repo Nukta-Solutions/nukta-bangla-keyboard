@@ -119,6 +119,18 @@ class IBusLayerTests(unittest.TestCase):
             ibus_engine.open_uri = real
         self.assertEqual(opened, [updates.feedback_url()])
 
+    def test_the_menu_opens_the_settings_window(self):
+        from nukta_bangla import shortcuts
+        keys = [p.key for p in self.engine.layout_properties().properties]
+        self.assertEqual(keys[:2], ["layout", "settings"])
+        opened = []
+        real, shortcuts.open_dialog = shortcuts.open_dialog, opened.append
+        try:
+            self.engine.do_property_activate("settings", IBus.PropState.UNCHECKED)
+        finally:
+            shortcuts.open_dialog = real
+        self.assertEqual(opened, ["settings_window"])
+
     def test_the_menu_switches_usage_data_and_opens_the_privacy_policy(self):
         import tempfile
         from nukta_bangla import ibus_engine, updates

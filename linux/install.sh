@@ -174,7 +174,7 @@ echo "Installing to $LIBDIR…"
 "${SUDO[@]}" install -d "$LIBDIR/nukta_bangla" "$LIBDIR/icons" "$COMPONENTDIR"
 "${SUDO[@]}" install -m 644 nukta_bangla/*.py "$LIBDIR/nukta_bangla/"
 "${SUDO[@]}" install -m 644 icons/nukta-bangla.svg "$LIBDIR/icons/"
-"${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla "$LIBDIR/"
+"${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla nukta-bangla-settings "$LIBDIR/"
 # MIT: ship the notice with the installed copy. ../LICENSE in a clone, ./LICENSE in a package.
 for license in ../LICENSE LICENSE; do
     [[ -f $license ]] && { "${SUDO[@]}" install -m 644 "$license" "$LIBDIR/LICENSE"; break; }
@@ -215,6 +215,25 @@ sed -e "s|@EXEC@|$PREFIX/share/ibus-nukta-bangla/ibus-engine-nukta-bangla|" \
     "${PHONETIC_FILTER[@]}" \
     nukta-bangla.xml.in > "$XML"
 "${SUDO[@]}" install -m 644 "$XML" "$COMPONENTDIR/nukta-bangla.xml"
+
+# The settings window in the desktop's app list ("নুকতা বাংলা সেটিংস"); the layout menu's সেটিংস…
+# opens it too.
+DESKTOP=$(mktemp)
+trap 'rm -f "$XML" "$DESKTOP"' EXIT
+cat > "$DESKTOP" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=নুকতা বাংলা সেটিংস
+Name[en]=Nukta Bangla Settings
+Comment=লেআউট, লেখার ধরন, আপডেট
+Exec=$PREFIX/share/ibus-nukta-bangla/nukta-bangla-settings
+Icon=$PREFIX/share/ibus-nukta-bangla/icons/nukta-bangla.svg
+Terminal=false
+Categories=Settings;
+Keywords=Bangla;Bengali;keyboard;Nukta;বাংলা;
+ENTRY
+"${SUDO[@]}" install -d "$DATADIR/applications"
+"${SUDO[@]}" install -m 644 "$DESKTOP" "$DATADIR/applications/nukta-bangla-settings.desktop"
 
 if [[ -z "${DESTDIR:-}" ]] && command -v ibus >/dev/null; then
     # A running engine has the old Python already loaded, and `ibus restart` restarts the daemon

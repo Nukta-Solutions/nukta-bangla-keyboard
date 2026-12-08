@@ -388,7 +388,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let toggle = Switch(on: send) { [weak self] in self?.change { Settings.sendUsageStats = !send } }
         let labelWidth = inner - 40 - 16
         let labels = Theme.vstack([
-            Theme.label("ব্যবহারের ডাটা পাঠান", Fonts.ui(14), Theme.ink),
+            Theme.label("কিবোর্ড উন্নত করতে সাহায্য করুন", Fonts.ui(14), Theme.ink),
             Theme.textWithLink("দিনে একবার নাম-পরিচয় ছাড়া পাঠায়: ভার্সন আর কোন লেআউট চলছে। কী লিখছেন তা কখনো যায় না।", link: "প্রাইভেসি পলিসি",
                                url: Self.privacyURL, width: labelWidth),
         ], spacing: 2)

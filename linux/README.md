@@ -14,6 +14,15 @@ Each is an input source of its own, so Super+Space switches between them like an
 each engine's own menu (where the desktop shows IBus menus — GNOME puts it in the top bar) switches
 to the other as the macOS **নু** menu does.
 
+## Settings
+
+A settings window like the macOS and Windows ones: the layout switch (ফোনেটিক / বিজয়) in its head,
+then আপডেট and সমস্যা বা মতামত, and with phonetic the phonetic cards (লেখার ধরন, শব্দের লিস্ট,
+লিস্ট দেখানো, আপনার ডাটা). Open it from the layout menu's **সেটিংস…** or from the app list
+(**নুকতা বাংলা সেটিংস**), or run `nukta-bangla-settings` from the install directory. It needs GTK 3's
+Python bindings, as the other windows do. Two Windows settings have no Linux counterpart: the on/off
+sound, and where the word list opens (IBus places it).
+
 ## Requirements
 
 IBus and its Python bindings — present on GNOME and most desktops already:
@@ -126,8 +135,9 @@ one, ↑ ↓ and Tab move the selection, Esc drops the word — is the
 **Ctrl+⌫** or **Alt+⌫** (macOS uses ⌥⌫). IBus draws the suggestion list itself, so the desktop
 places it and a click on a candidate commits it.
 
-macOS has a settings window; here the same settings are a small JSON file, read again whenever it
-changes, so an edit takes effect on the next focus change (click into another window and back).
+The settings window writes them to a small JSON file, read again whenever it changes, so a change
+takes effect on the next focus change (click into another window and back). The file can also be
+edited by hand:
 
     ~/.config/nukta-bangla/settings.json
 
@@ -151,9 +161,9 @@ changes, so an edit takes effect on the next focus change (click into another wi
 | `colonIsBisarga` | `false` (default), `true` | `:` types a colon, or ঃ as in Avro. With a colon, ঃ words still come from the list (`dukho` → দুঃখ) |
 | `popupDirection` | `horizontal` (default), `vertical` | The suggestion list as a column or a row; a row also lets ← → move the selection |
 | `autoUpdateCheck` | `true` (default), `false` | Look for a new version once a day (below). Also switched from the layout menu |
-| `sendUsageStats` | `true` (default), `false` | ব্যবহারের ডাটা পাঠান: once a day, numbers only (a random install id, version, distro, processor, layout; never what was typed). Also switched from the layout menu |
+| `sendUsageStats` | `true` (default), `false` | কিবোর্ড উন্নত করতে সাহায্য করুন: once a day a random install id, version, distro, processor and layout; never what was typed. Also switched from the layout menu |
 
-The file is yours to write — the engine only writes `autoUpdateCheck` and `sendUsageStats` there, from the layout menu. A missing file, a missing key or an
+The settings window and the layout menu keep any key they don't change, unknown ones included. A missing file, a missing key or an
 unrecognised value means that setting's default, and the rest of the file still applies; a file that
 is not valid JSON means all the defaults. The names and values are the ones macOS stores in
 UserDefaults, so one description covers both platforms.
@@ -174,7 +184,7 @@ under "নতুন যা আছে": **ডাউনলোড** downloads the r
 focus, and its buttons only answer clicks. Without GTK 3's Python bindings (`gir1.2-gtk-3.0`) it is
 a desktop notification instead.
 
-The layout menu's **আপডেট** submenu turns the daily check off and on, and **এখনই আপডেট খুঁজুন** checks
+The settings window's আপডেট card and the layout menu's **আপডেট** submenu turn the daily check off and on, and **এখনই দেখুন** (in the menu **এখনই আপডেট দেখুন**) checks
 straight away. What the last check found is kept in `~/.config/nukta-bangla/update.json`. To update,
 run the install command again.
 
@@ -190,7 +200,8 @@ the layout menu both engines show.
 Phonetic — a port of `Sources/NuktaPhonetic`: `riti.py` (riti's C API through `ctypes`, the
 counterpart of `Riti.swift`) and `phonetic.py` (`PhoneticComposer` and the pick memory). Both
 implement [docs/phonetic-spec.md](../docs/phonetic-spec.md), which is what keeps the two platforms
-in step. `ibus_phonetic.py` is the IBus front end and `settings.py` reads the settings file.
+in step. `ibus_phonetic.py` is the IBus front end, `settings.py` reads and writes the settings file,
+and `settings_window.py` is the settings window (a GTK process of its own, like the other windows).
 
 Two things macOS needs and Linux does not: riti is linked into the macOS binary, while here the same
 Rust crate is built as a shared library (`crate-type = ["staticlib", "cdylib"]`) and loaded at run
@@ -251,9 +262,8 @@ goes to the journal).
 
 - IBus only. Wayland and X11 both work through it, but a desktop using Fcitx5 needs a separate
   front end; the engine code would be reusable as-is.
-- No settings window: the phonetic settings are the JSON file above, and the engine's menu switches
-  layout but nothing else. There is nothing to configure for Bijoy — the Avro-style kar behaviour is
-  always on.
+- The settings window's layout switch changes IBus's engine, as the layout menu does. GNOME's own
+  indicator may keep showing the input source picked there until the next switch.
 - The layout menu depends on the desktop showing IBus property menus, which GNOME does and some
   desktops do not. Both layouts are input sources in their own right, so Super+Space always works.
 - Phonetic typing needs the compiled riti library, so a machine without it (and without Rust) gets

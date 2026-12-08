@@ -47,8 +47,8 @@ if [[ $PHONETIC == yes ]]; then
 fi
 rm -rf "$STAGE/nukta_bangla/__pycache__" "$STAGE/tests/__pycache__"
 chmod +x "$STAGE/install.sh" "$STAGE/uninstall.sh" "$STAGE/build_riti.sh"
-cp ibus-engine-nukta-bangla "$STAGE/"
-chmod +x "$STAGE/ibus-engine-nukta-bangla"
+cp ibus-engine-nukta-bangla nukta-bangla-settings "$STAGE/"
+chmod +x "$STAGE/ibus-engine-nukta-bangla" "$STAGE/nukta-bangla-settings"
 
 TARBALL="$BUILD/$NAME-linux.tar.gz"
 tar czf "$TARBALL" -C "$BUILD" "$NAME"

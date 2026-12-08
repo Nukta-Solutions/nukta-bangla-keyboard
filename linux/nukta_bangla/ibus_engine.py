@@ -149,6 +149,11 @@ class LayoutMenu:
                                  True, True, IBus.PropState.UNCHECKED, items)
         properties = IBus.PropList()
         properties.append(menu)
+        # The settings window (settings_window.py): everything below, and the phonetic settings.
+        properties.append(IBus.Property.new(
+            "settings", IBus.PropType.NORMAL, IBus.Text.new_from_string("সেটিংস…"), "",
+            IBus.Text.new_from_string("নুকতা বাংলা: সেটিংস"),
+            True, True, IBus.PropState.UNCHECKED, None))
 
         update_items = IBus.PropList()
         update_items.append(IBus.Property.new(
@@ -181,7 +186,7 @@ class LayoutMenu:
             True, True, IBus.PropState.UNCHECKED, None))
         # ব্যবহারের ডাটা পাঠান: the settings key the statistics code obeys (docs/usage-stats-plan.md).
         properties.append(IBus.Property.new(
-            "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("ব্যবহারের ডাটা পাঠান"), "",
+            "stats", IBus.PropType.TOGGLE, IBus.Text.new_from_string("কিবোর্ড উন্নত করতে সাহায্য করুন"), "",
             IBus.Text.new_from_string("নুকতা বাংলা: দিনে একবার শুধু কিছু তথ্য যায়: ভার্সন, সিস্টেম আর লেআউট। "
                                       "কী লিখছেন তা কখনো যায় না।"), True, True,
             IBus.PropState.CHECKED if Settings().send_usage_stats else IBus.PropState.UNCHECKED, None))
@@ -213,9 +218,10 @@ class LayoutMenu:
             open_guide("bijoy" if self.engine_name == "nukta-bangla" else "phonetic")
         elif name == "feedback":
             open_uri(updates.feedback_url())
-        elif name in ("shortcuts", "learned"):
+        elif name in ("shortcuts", "learned", "settings"):
             from .shortcuts import open_dialog     # here: it loads riti, which Bijoy doesn't need
-            open_dialog("shortcuts_dialog" if name == "shortcuts" else "learned_dialog")
+            open_dialog({"shortcuts": "shortcuts_dialog", "learned": "learned_dialog",
+                         "settings": "settings_window"}[name])
         else:
             self.switch_layout(name, state)
 

@@ -1,0 +1,33 @@
+# Builds and tests নুকতা বাংলা for Linux, and checks the .sh installer and the .deb still build, so a
+# broken Linux build is caught on main and not on a release tag. Nothing is uploaded.
+name: Linux
+
+on:
+  # Only main: a direct push or a merged pull request. Other branches never run it.
+  push:
+    branches: [main]
+    paths: ["linux/**", "riti-bridge/**", "Licenses/**", "LICENSE", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # The oldest supported image on purpose, as in release.yml: libnukta_riti.so only loads on
+    # systems with at least the glibc it was built against.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # riti first, or the phonetic tests skip themselves.
+      - name: Build riti
+        run: linux/build_riti.sh
+
+      - name: Test
+        run: python3 -m unittest discover -s linux/tests
+
+      - name: Package .sh installer
+        run: linux/package.sh
+
+      - name: Package .deb
+        run: linux/package-deb.sh

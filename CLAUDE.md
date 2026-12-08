@@ -86,7 +86,7 @@ When he finishes an item, tick it (`- [x]`) in the plan in the same commit.
   button for a platform left out links to that platform's last release (macOS: v1.0.2).
 
 ## CI rules
-- GitHub Actions run only for `main`: `windows.yml` and `macos.yml` (an unsigned build and test of
+- GitHub Actions run only for `main`: `windows.yml`, `linux.yml` and `macos.yml` (the last an unsigned build and test of
   the Swift code, so a broken Mac build is caught before Harun's release) on pushes to main
   (including merged pull requests), `release.yml` on `v*` tags, and it refuses tags whose commit is
   not on main. Never add triggers for other branches or for pull requests.

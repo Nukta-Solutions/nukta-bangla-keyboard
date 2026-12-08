@@ -158,7 +158,7 @@ pub fn earlier_install(directory: &Path) -> bool {
         .map(|entries| {
             entries.flatten().any(|entry| {
                 let name = entry.file_name();
-                name != FILE_NAME && !name.to_string_lossy().starts_with('.')
+                name != FILE_NAME && name != crate::crash::DIRECTORY && !name.to_string_lossy().starts_with('.')
             })
         })
         .unwrap_or(false)
@@ -321,10 +321,19 @@ fn new_id() -> Option<String> {
     unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok().then(|| uuid_from(bytes))
 }
 
+/// 16 bytes from the system's random number generator (crash report ids, `crate::crash`).
+#[cfg(windows)]
+pub fn random_bytes() -> [u8; 16] {
+    use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    let mut bytes = [0u8; 16];
+    let _ = unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    bytes
+}
+
 /// The Windows version, "10.0.26100". RtlGetVersion tells the truth whatever the program's
 /// manifest says, unlike GetVersionEx.
 #[cfg(windows)]
-fn os_version() -> Option<String> {
+pub fn os_version() -> Option<String> {
     use windows::Wdk::System::SystemServices::RtlGetVersion;
     use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
     let mut info = OSVERSIONINFOW { dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };

@@ -40,6 +40,7 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    nukta_bangla::crash::install("bar");
     std::process::exit(app::main());
 }
 
@@ -482,19 +483,23 @@ mod app {
         });
     }
 
-    /// The usage statistics' install signal (until it reaches the server) and daily ping, on the
-    /// update checks' timer but not their setting: they follow ব্যবহারের ডাটা পাঠান alone.
+    /// The usage statistics' install signal (until it reaches the server), daily ping and waiting
+    /// crash reports, on the update checks' timer but not their setting: they follow ব্যবহারের
+    /// ডাটা পাঠান alone.
     fn usage_tick() {
         static SENDING: AtomicBool = AtomicBool::new(false);
         let Some((on, layout)) = with_app(|app| (app.settings.send_usage_stats(), app.settings.layout())) else { return };
+        let directory = win::data_directory();
         if !on {
+            // Crash reports written while it was on go unsent.
+            std::thread::spawn(move || nukta_bangla::crash::flush_pending(&directory, false));
             return;
         }
-        let directory = win::data_directory();
         if SENDING.swap(true, Ordering::AcqRel) {
             return;
         }
         std::thread::spawn(move || {
+            nukta_bangla::crash::flush_pending(&directory, true);
             usage::install_if_due(&directory);
             usage::ping_if_due(&directory, layout, update::now());
             SENDING.store(false, Ordering::Release);

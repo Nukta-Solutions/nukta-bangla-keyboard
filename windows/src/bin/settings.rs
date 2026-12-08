@@ -51,6 +51,7 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    nukta_bangla::crash::install("settings");
     std::process::exit(app::main());
 }
 

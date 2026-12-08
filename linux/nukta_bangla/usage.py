@@ -111,10 +111,10 @@ def install_body(install_id, upgrade, os_text=None, machine=None):
 
 def earlier_install(directories):
     """Whether an older version left settings or data behind: anything in these directories
-    besides usage.json."""
+    besides usage.json and crash-reports (this version's own)."""
     for directory in directories:
         try:
-            if any(entry.name != STATE_FILE for entry in os.scandir(directory)):
+            if any(entry.name not in (STATE_FILE, "crash-reports") for entry in os.scandir(directory)):
                 return True
         except OSError:
             pass

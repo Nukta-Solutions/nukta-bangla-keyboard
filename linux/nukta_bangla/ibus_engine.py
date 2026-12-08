@@ -290,6 +290,8 @@ def run(standalone=False):
     `standalone` (``--standalone``) registers the component at run time, for testing the engines
     without installing their XML; IBus itself starts us with ``--ibus``.
     """
+    from . import crash
+    crash.install("engine")
     IBus.init()
     bus = IBus.Bus()
     loop = GLib.MainLoop()

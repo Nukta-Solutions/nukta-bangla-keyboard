@@ -226,4 +226,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    from . import crash
+    crash.install("guide")
     sys.exit(main(sys.argv))

@@ -26,6 +26,14 @@ APP=build/NuktaBangla.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/NuktaBangla"
+# The debug symbols stay beside the app, never in it: release-mac.sh uploads them to Sentry, which
+# turns a crash report's addresses into function names (NuktaCrash).
+rm -rf build/NuktaBangla.dSYM
+if [ -d "$BIN.dSYM" ]; then
+    cp -R "$BIN.dSYM" build/NuktaBangla.dSYM
+else
+    dsymutil "$BIN" -o build/NuktaBangla.dSYM || echo "Warning: no dSYM for crash reports" >&2
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/icon.tiff Resources/AppIcon.icns "$APP/Contents/Resources/"
 # The brand's Bangla font, for the app's own windows and suggestion list only: registered by the
@@ -39,6 +47,8 @@ LICENSES="$APP/Contents/Resources/Licenses"
 mkdir -p "$LICENSES"
 cp Licenses/MPL-2.0.txt Licenses/THIRD-PARTY-NOTICES.txt "$LICENSES/"
 cp windows/assets/fonts/OFL.txt "$LICENSES/OFL-NotoSerifBengali.txt"
+# Sentry's crash reporter (NuktaCrash) is linked into the app: MIT, its notice goes with it.
+cp Licenses/Sentry-MIT.txt "$LICENSES/"
 zip -qr -X "$LICENSES/MPL-source.zip" riti-bridge/riti riti-bridge/riti.patch -x '*.DS_Store'
 
 if [ -n "$RELEASE" ]; then

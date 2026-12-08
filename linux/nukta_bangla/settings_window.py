@@ -746,6 +746,8 @@ class SettingsWindow(Gtk.Window if Gtk else object):
 
 
 def main(argv):
+    from . import crash
+    crash.install("settings")
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: the settings window needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1

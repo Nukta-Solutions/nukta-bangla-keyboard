@@ -79,10 +79,16 @@ impl Drop for DllRef {
 /// Runs `f`, turning a panic into an error. Every call from Windows into this DLL goes through
 /// here: the DLL runs inside other people's apps, and a panic unwinding into Windows would end the
 /// app. riti panics when it can't write a file, so this is not hypothetical.
+#[track_caller]
 pub(crate) fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let caller = std::panic::Location::caller();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(result) => result,
-        Err(_) => Err(windows::Win32::Foundation::E_UNEXPECTED.into()),
+        Err(_) => {
+            // A crash report of where our code was called from (crate::crash): no hook in the app.
+            crate::crash::report_caught(caller);
+            Err(windows::Win32::Foundation::E_UNEXPECTED.into())
+        }
     }
 }
 

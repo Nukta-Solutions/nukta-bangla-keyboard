@@ -3,7 +3,8 @@
 # (no Apple signing secrets in the repository). Builds, signs and notarizes with scripts/package.sh
 # and the "nukta" notarytool profile, uploads the .dmg under its fixed name, and publishes the
 # release once the Windows and Linux files the workflow built are attached too, then points the
-# Homebrew cask in Nukta-Solutions/homebrew-tap at it.
+# Homebrew cask in Nukta-Solutions/homebrew-tap at it. The app's debug symbols go to Sentry, for
+# crash reports.
 #
 #   scripts/release-mac.sh v1.0.2
 #
@@ -20,6 +21,16 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resourc
 gh release view "$TAG" >/dev/null || { echo "No release $TAG yet: push the tag and let the Release workflow run" >&2; exit 1; }
 
 scripts/package.sh
+
+# Crash reports (NuktaCrash) name functions only with these symbols. Needs sentry-cli
+# (brew install getsentry/tools/sentry-cli) and its token in ~/.sentryclirc; without them the
+# release goes on, and reports from this version show addresses until the symbols are uploaded.
+if command -v sentry-cli >/dev/null; then
+    sentry-cli debug-files upload --org nukta-solutions-llc --project nukta-bangla-macos build/NuktaBangla.dSYM \
+        || echo "Warning: the dSYM upload to Sentry failed; upload build/NuktaBangla.dSYM by hand." >&2
+else
+    echo "Warning: no sentry-cli, so the dSYM is not in Sentry: upload build/NuktaBangla.dSYM by hand." >&2
+fi
 
 # The website links to releases/latest/download/NuktaBangla.dmg: the name never changes.
 cp "build/NuktaBangla-$VERSION.dmg" build/NuktaBangla.dmg

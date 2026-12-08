@@ -299,6 +299,13 @@ pub fn post_json(url: &str, body: &str) -> Option<u32> {
     request("POST", url, "Content-Type: application/json\r\n", body.as_bytes(), 0, |_, _| {}).map(|(status, _)| status)
 }
 
+/// An https POST with `headers` (each ending in \r\n); the answer's status code, or None if there
+/// was no answer. Used for crash reports (`crate::crash`).
+#[cfg(windows)]
+pub fn post(url: &str, headers: &str, body: &[u8]) -> Option<u32> {
+    request("POST", url, headers, body, 0, |_, _| {}).map(|(status, _)| status)
+}
+
 /// An https request with `headers` (each ending in \r\n) and `body`. The answer's status code, and
 /// for a 200 its body (None if that is over `limit` bytes).
 #[cfg(windows)]

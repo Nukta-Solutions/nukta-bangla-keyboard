@@ -7,6 +7,7 @@
 //! GitHub for a newer release, and `usage` keeps the anonymous usage statistics.
 
 pub mod bijoy;
+pub mod crash;
 pub mod phonetic;
 pub mod settings;
 pub mod update;

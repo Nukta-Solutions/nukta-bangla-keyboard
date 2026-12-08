@@ -1,5 +1,6 @@
 import Cocoa
 import InputMethodKit
+import NuktaCrash
 import NuktaUsage
 
 let connectionName = Bundle.main.infoDictionary?["InputMethodConnectionName"] as? String
@@ -14,6 +15,16 @@ if CommandLine.arguments.contains("--install-ping") {
                                    earlier: { Settings.hasEarlierSettings }) { exit(0) }
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 12))
     exit(0)
+}
+
+// Crash reports (NuktaCrash) follow ব্যবহারের ডাটা পাঠান, now and whenever it changes.
+func followCrashReports() {
+    CrashReports.follow(enabled: Settings.sendUsageStats, version: Updates.current,
+                        build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")
+}
+followCrashReports()
+NotificationCenter.default.addObserver(forName: .nuktaSettingsChanged, object: nil, queue: .main) { _ in
+    followCrashReports()
 }
 
 // Whether this is an update is decided before this version saves anything (the first layout).

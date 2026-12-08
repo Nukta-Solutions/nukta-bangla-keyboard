@@ -99,6 +99,15 @@ enum Settings {
         defaults.setPersistentDomain(saved, forName: current)
     }
 
+    /// An older version's settings are here (read before this start writes any): the install is
+    /// an update, not a new one. The usage keys don't count; they belong to this version.
+    static var hasEarlierSettings: Bool {
+        guard let id = Bundle.main.bundleIdentifier, let domain = defaults.persistentDomain(forName: id) else {
+            return false
+        }
+        return domain.keys.contains { !$0.hasPrefix("usage") }
+    }
+
     /// Saves the layout once, on the first start: ফোনেটিক for a new user. Saved, it never changes
     /// unless the user picks another, whatever later versions default to. Someone who typed with
     /// an older version (বিজয় then) gets বিজয় saved by the installer (scripts/package.sh) instead.

@@ -482,8 +482,8 @@ mod app {
         });
     }
 
-    /// The usage statistics' daily ping, on the update checks' timer but not their setting: it
-    /// follows ব্যবহারের ডাটা পাঠান alone.
+    /// The usage statistics' install signal (until it reaches the server) and daily ping, on the
+    /// update checks' timer but not their setting: they follow ব্যবহারের ডাটা পাঠান alone.
     fn usage_tick() {
         static SENDING: AtomicBool = AtomicBool::new(false);
         let Some((on, layout)) = with_app(|app| (app.settings.send_usage_stats(), app.settings.layout())) else { return };
@@ -495,6 +495,7 @@ mod app {
             return;
         }
         std::thread::spawn(move || {
+            usage::install_if_due(&directory);
             usage::ping_if_due(&directory, layout, update::now());
             SENDING.store(false, Ordering::Release);
         });

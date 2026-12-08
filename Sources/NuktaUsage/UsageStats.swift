@@ -9,12 +9,19 @@ import Foundation
 ///   a ping with any other field.
 /// - A failed ping is dropped silently and tried again a day later.
 /// - "ব্যবহারের ডাটা পাঠান" off: nothing is sent.
+///
+/// The install signal (plan, ছ) goes once per install: the ping's fields without the layout, and
+/// whether an older version's settings were already there (an update, not a new install). The
+/// .pkg's postinstall sends it (`NuktaBangla --install-ping`); when that fails, the next switch to
+/// the keyboard tries again.
 public final class UsageStats {
     public static let shared = UsageStats()
 
     public static let endpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/ping")!
     /// The uninstall signal: one, as the keyboard is removed (`sendUninstall`).
     public static let uninstallEndpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/uninstall")!
+    /// The install signal: once per install (`installIfDue`).
+    public static let installEndpoint = URL(string: "https://nukta-bangla-keyboard.nukta.app/install")!
     /// How long between pings.
     public static let day: TimeInterval = 24 * 60 * 60
 
@@ -25,6 +32,8 @@ public final class UsageStats {
     private let transport: Transport
     /// A ping is in flight.
     private var sending = false
+    /// The install signal is in flight.
+    private var installing = false
 
     /// Where a build before 2026-12-07 kept its key counts. Keys are no longer counted: these go.
     static let oldCountKeys = ["usageBijoyKeys", "usagePhoneticKeys"]
@@ -74,6 +83,58 @@ public final class UsageStats {
         try JSONSerialization.data(withJSONObject: [
             "id": ping.id, "platform": ping.platform, "version": ping.version, "os": ping.os, "arch": ping.arch,
             "layout": ping.layout,
+        ], options: [.sortedKeys])
+    }
+
+    // MARK: Installing
+
+    /// Sends the install signal unless it already reached the server. The first call decides
+    /// whether this is an update (`earlier`: an older version's settings were there before this one
+    /// wrote any) and keeps that, with the id, so a retry says the same. `done` is called on the
+    /// main queue when the answer comes or nothing was sent.
+    public func installIfDue(enabled: Bool, version: String, earlier: () -> Bool,
+                             done: @escaping () -> Void = {}) {
+        guard enabled, !installing, !defaults.bool(forKey: "usageInstallSent"), let arch = Self.arch else {
+            return done()
+        }
+        let upgrade = decideUpgrade(enabled: true, earlier: earlier())
+        let install = Install(id: installID(), platform: "macos", version: version, os: Self.osVersion,
+                              arch: arch, upgrade: upgrade)
+        guard let body = try? Self.json(install) else { return done() }
+        var request = URLRequest(url: Self.installEndpoint, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        installing = true
+        transport(request) { [weak self] delivered in
+            self?.installing = false
+            if delivered { self?.defaults.set(true, forKey: "usageInstallSent") }
+            done()
+        }
+    }
+
+    /// Whether this install is an update, decided the first time and kept: `earlier` must be read
+    /// before this version saves any setting. Nothing is kept while the setting is off.
+    @discardableResult
+    public func decideUpgrade(enabled: Bool, earlier: @autoclosure () -> Bool) -> Bool {
+        if let decided = defaults.object(forKey: "usageUpgrade") as? Bool { return decided }
+        let upgrade = earlier()
+        if enabled { defaults.set(upgrade, forKey: "usageUpgrade") }
+        return upgrade
+    }
+
+    /// Everything the install signal says. The server accepts exactly these six fields.
+    public struct Install: Equatable {
+        public var id, platform, version, os, arch: String
+        public var upgrade: Bool
+    }
+
+    /// The install signal's JSON body.
+    public static func json(_ install: Install) throws -> Data {
+        try JSONSerialization.data(withJSONObject: [
+            "id": install.id, "platform": install.platform, "version": install.version, "os": install.os,
+            "arch": install.arch, "upgrade": install.upgrade,
         ], options: [.sortedKeys])
     }
 

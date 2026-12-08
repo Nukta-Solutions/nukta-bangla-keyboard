@@ -9,17 +9,26 @@
 //!   user, paths).
 //! - While the setting is off nothing is sent.
 //! - A failed ping is dropped without a word; the next day's tries again.
+//! - The ping goes only after a day the keyboard was really used (plan, ছ): the text service sets a
+//!   yes/no flag, `used`, at the first key it types in Bangla, and the bar's ping clears it. No
+//!   count, no key, no text.
 //!
-//! The top bar keeps the id and the time of the last ping in a file. It opens the file alone (no
-//! sharing), so a second copy of the bar can't take the same day's ping:
+//! The install signal (plan, ছ) goes once per install, from the bar: the ping's fields without the
+//! layout, and whether an older version's settings were already there (an update, not a new
+//! install). That is decided by the installer's first step (`NuktaBanglaSettings.exe --enable`),
+//! before this version writes any setting.
+//!
+//! The file is opened alone (no sharing), so a second copy of the bar can't take the same day's
+//! ping, and the text service in many apps at once can't lose a write:
 //!
 //! ```text
-//! %APPDATA%\Nukta Bangla\usage.json   {"id": "…", "lastPing": 0}
+//! %APPDATA%\Nukta Bangla\usage.json   {"id": "…", "lastPing": 0, "used": true, "upgrade": false, "installSent": true}
 //! ```
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -31,6 +40,8 @@ pub const FILE_NAME: &str = "usage.json";
 pub const PING_URL: &str = "https://nukta-bangla-keyboard.nukta.app/ping";
 /// The uninstall signal: one, sent as the keyboard is removed (`send_uninstall`).
 pub const UNINSTALL_URL: &str = "https://nukta-bangla-keyboard.nukta.app/uninstall";
+/// The install signal: once per install (`install_if_due`).
+pub const INSTALL_URL: &str = "https://nukta-bangla-keyboard.nukta.app/install";
 
 /// What usage.json holds. Key counts a 1.0.6 test build left there are read past and, at the
 /// next write, dropped.
@@ -40,6 +51,12 @@ pub struct Usage {
     pub id: Option<String>,
     /// When the last ping was tried, successful or not.
     pub last_ping: u64,
+    /// The text service typed Bangla since the last ping: a yes, nothing more.
+    pub used: bool,
+    /// Whether this install is an update, decided once: None until then.
+    pub upgrade: Option<bool>,
+    /// The install signal reached the server; it is never sent again.
+    pub install_sent: bool,
 }
 
 impl Usage {
@@ -48,6 +65,9 @@ impl Usage {
         Usage {
             id: value.get("id").and_then(Value::as_str).filter(|id| is_uuid_v4(id)).map(str::to_owned),
             last_ping: value.get("lastPing").and_then(Value::as_u64).unwrap_or(0),
+            used: value.get("used").and_then(Value::as_bool) == Some(true),
+            upgrade: value.get("upgrade").and_then(Value::as_bool),
+            install_sent: value.get("installSent").and_then(Value::as_bool) == Some(true),
         }
     }
 
@@ -55,6 +75,15 @@ impl Usage {
         let mut value = json!({ "lastPing": self.last_ping });
         if let Some(id) = &self.id {
             value["id"] = id.clone().into();
+        }
+        if self.used {
+            value["used"] = true.into();
+        }
+        if let Some(upgrade) = self.upgrade {
+            value["upgrade"] = upgrade.into();
+        }
+        if self.install_sent {
+            value["installSent"] = true.into();
         }
         value
     }
@@ -64,17 +93,37 @@ impl Usage {
         now.saturating_sub(self.last_ping) >= DAY || self.last_ping > now
     }
 
-    /// Takes the day's ping if one is due: marks it tried and returns the id to send. `new_id`
-    /// makes the id the first time; without one there is no ping.
+    /// Takes the day's ping if one is due and the keyboard was used since the last: marks it tried,
+    /// clears `used`, and returns the id to send. `new_id` makes the id the first time; without one
+    /// there is no ping.
     pub fn take_ping(&mut self, now: u64, new_id: impl FnOnce() -> Option<String>) -> Option<String> {
-        if !self.ping_due(now) {
+        if !self.used || !self.ping_due(now) {
             return None;
         }
         self.last_ping = now;
+        self.used = false;
         if self.id.is_none() {
             self.id = new_id();
         }
         self.id.clone()
+    }
+
+    /// The install signal to send unless it already reached the server: the id (made the first
+    /// time with `new_id`) and whether this is an update (decided now with `earlier` if it wasn't
+    /// yet, and kept, so a retry says the same).
+    pub fn take_install(
+        &mut self,
+        earlier: impl FnOnce() -> bool,
+        new_id: impl FnOnce() -> Option<String>,
+    ) -> Option<(String, bool)> {
+        if self.install_sent {
+            return None;
+        }
+        let upgrade = *self.upgrade.get_or_insert_with(earlier);
+        if self.id.is_none() {
+            self.id = new_id();
+        }
+        Some((self.id.clone()?, upgrade))
     }
 }
 
@@ -88,6 +137,57 @@ pub fn ping_json(id: &str, version: &str, os: &str, arch: &str, layout: Layout) 
         "arch": arch,
         "layout": layout.name(),
     })
+}
+
+/// The install signal's body: exactly the server's six fields, nothing more.
+pub fn install_json(id: &str, version: &str, os: &str, arch: &str, upgrade: bool) -> Value {
+    json!({
+        "id": id,
+        "platform": "windows",
+        "version": version,
+        "os": os,
+        "arch": arch,
+        "upgrade": upgrade,
+    })
+}
+
+/// Whether an older version left settings or data in `directory`: anything besides usage.json and
+/// the dot-files this version makes itself (`.app-containers`, win::prepare_data_directory).
+pub fn earlier_install(directory: &Path) -> bool {
+    std::fs::read_dir(directory)
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                let name = entry.file_name();
+                name != FILE_NAME && !name.to_string_lossy().starts_with('.')
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Decides, once, whether this install is an update: call it before this version writes any
+/// setting (the installer's first step, `NuktaBanglaSettings.exe --enable`), and only while the
+/// setting is on.
+pub fn decide_upgrade(directory: &Path) {
+    let earlier = earlier_install(directory);
+    update_file(directory, |usage| {
+        usage.upgrade.get_or_insert(earlier);
+    });
+}
+
+/// The text service typed a key in Bangla: today counts as a day the keyboard was used. Only a
+/// yes; written once a day per app, and not again on the day the bar already pinged. Call it only
+/// while the setting is on.
+pub fn mark_used(directory: &Path, now: u64) {
+    static MARKED_DAY: AtomicU64 = AtomicU64::new(u64::MAX);
+    let day = now / DAY;
+    if MARKED_DAY.swap(day, Ordering::Relaxed) == day {
+        return;
+    }
+    update_file(directory, |usage| {
+        if usage.last_ping / DAY != day {
+            usage.used = true;
+        }
+    });
 }
 
 /// The uninstall signal's body: the install id, the platform and this version, nothing more.
@@ -183,6 +283,24 @@ pub fn ping_if_due(directory: &Path, layout: Layout, now: u64) {
     let body = ping_json(&id, crate::update::CURRENT, &os, arch, layout).to_string();
     // Sent once; a failure waits for the next day's ping.
     let _ = crate::update::post_json(PING_URL, &body);
+}
+
+/// Sends the install signal unless it already reached the server. Blocks for up to about 30
+/// seconds: call it off the UI thread, and only while the setting is on.
+#[cfg(windows)]
+pub fn install_if_due(directory: &Path) {
+    let Some(arch) = ARCH else { return };
+    let Some(os) = os_version() else { return };
+    // Only when the installer's --enable didn't decide (a copy put in place by hand).
+    let earlier = earlier_install(directory);
+    let mut taken = None;
+    update_file(directory, |usage| taken = usage.take_install(|| earlier, new_id));
+    let Some((id, upgrade)) = taken else { return };
+    let body = install_json(&id, crate::update::CURRENT, &os, arch, upgrade).to_string();
+    // A failure is tried again at the bar's next start or hourly tick.
+    if crate::update::post_json(INSTALL_URL, &body) == Some(204) {
+        update_file(directory, |usage| usage.install_sent = true);
+    }
 }
 
 /// The uninstall signal, once, as the keyboard is removed (`NuktaBanglaSettings.exe

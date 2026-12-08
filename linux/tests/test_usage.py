@@ -14,6 +14,7 @@ from nukta_bangla.settings import Settings  # noqa: E402
 from nukta_bangla.usage import DAY, Pinger, State  # noqa: E402
 
 PING_KEYS = {"id", "platform", "version", "os", "arch", "layout"}
+INSTALL_KEYS = {"id", "platform", "version", "os", "arch", "upgrade"}
 # The server's checks (nukta-bangla-stats, src/validate.ts).
 UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 VERSION = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
@@ -130,6 +131,65 @@ class OffTests(UsageTestCase):
         Settings(self.settings_path).set_send_usage_stats(True)
         self.pinger.focus_in("bijoy")
         self.assertEqual(len(self.ping(1_000_000)), 1)
+
+
+
+class InstallTests(UsageTestCase):
+    def install(self, ok=True, earlier=False):
+        send = Recorder(ok)
+        self.pinger.install_if_due(send=send, background=False, earlier=earlier)
+        return send.sent
+
+    def test_the_signal_has_exactly_the_servers_six_fields_in_their_shapes(self):
+        sent = self.install()
+        self.assertEqual(len(sent), 1)
+        body = sent[0]
+        self.assertEqual(set(body), INSTALL_KEYS)
+        self.assertRegex(body["id"], UUID_V4)
+        self.assertEqual(body["platform"], "linux")
+        self.assertRegex(body["version"], VERSION)
+        self.assertRegex(body["os"], OS)
+        self.assertIn(body["arch"], ("x86_64", "arm64"))
+        self.assertIs(body["upgrade"], False)
+        self.assertIsNone(usage.install_body("x", False, os_text="Linux", machine="i686"))
+
+    def test_it_goes_once(self):
+        self.assertEqual(len(self.install()), 1)
+        self.assertEqual(self.install(), [])
+        later = Recorder()    # a new process: read from usage.json
+        Pinger(self.state_path, self.settings_path).install_if_due(send=later, background=False)
+        self.assertEqual(later.sent, [])
+        self.assertTrue(State(self.state_path).install_sent)
+
+    def test_a_failure_is_tried_again_saying_the_same(self):
+        first = self.install(ok=False, earlier=True)
+        again = self.install(earlier=False)    # by now this version's own files are there
+        self.assertEqual(again, first)          # same id, still an update
+        self.assertIs(again[0]["upgrade"], True)
+        self.assertEqual(self.install(), [])
+
+    def test_the_ping_shares_its_id_and_keeps_the_install_state(self):
+        sent = self.install()
+        ping = self.ping(1_000_000)
+        self.assertEqual(ping[0]["id"], sent[0]["id"])
+        self.assertTrue(State(self.state_path).install_sent)
+
+    def test_nothing_is_sent_while_off(self):
+        Settings(self.settings_path).set_send_usage_stats(False)
+        self.pinger.focus_in("bijoy")
+        self.assertEqual(self.install(), [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_an_older_versions_files_make_it_an_update(self):
+        config = os.path.join(self.directory, "config")
+        os.makedirs(config)
+        self.assertFalse(usage.earlier_install([config, os.path.join(self.directory, "none")]))
+        with open(os.path.join(config, "usage.json"), "w") as handle:
+            handle.write("{}")
+        self.assertFalse(usage.earlier_install([config]))     # only ours: not an older version's
+        with open(os.path.join(config, "settings.json"), "w") as handle:
+            handle.write("{}")
+        self.assertTrue(usage.earlier_install([config]))
 
 
 if __name__ == "__main__":

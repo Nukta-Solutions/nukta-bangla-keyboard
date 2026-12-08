@@ -55,7 +55,10 @@ final class Updates {
     /// The user switched to the keyboard: asks GitHub if a day has passed since it last answered, or
     /// else shows what an earlier check found. Nothing at all while update checks are off.
     func checkIfDue() {
-        // The day's usage ping rides on this, but keeps its own clock and its own switch.
+        // The day's usage ping rides on this, but keeps its own clock and its own switch; the
+        // install signal goes first if it hasn't reached the server yet.
+        UsageStats.shared.installIfDue(enabled: Settings.sendUsageStats, version: Self.current,
+                                       earlier: { Settings.hasEarlierSettings })
         UsageStats.shared.pingIfDue(enabled: Settings.sendUsageStats, layout: Settings.layout.rawValue,
                                     version: Self.current)
         guard Settings.autoUpdateCheck, !checking else { return }

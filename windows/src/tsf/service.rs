@@ -39,7 +39,7 @@ use super::{edit, guard, register, DllRef, GUID_DISPLAY_ATTRIBUTE};
 use crate::bijoy::{self, Engine};
 use crate::phonetic::{self, PhoneticComposer};
 use crate::settings::{Layout, PopupDirection, Settings};
-use crate::win;
+use crate::{update, usage, win};
 
 #[implement(ITfTextInputProcessorEx, ITfThreadMgrEventSink, ITfKeyEventSink, ITfCompositionSink, ITfDisplayAttributeProvider)]
 pub(super) struct TextService {
@@ -236,10 +236,21 @@ impl TextService_Impl {
             return Ok(false);
         }
 
+        self.mark_used();
         Ok(match layout {
             Layout::Bijoy => self.handle_bijoy(context, event),
             Layout::Phonetic => self.handle_phonetic(context, event),
         })
+    }
+
+    /// Usage statistics: today the keyboard typed Bangla, so the day's ping may go. Only a yes,
+    /// once a day per app, while ব্যবহারের ডাটা পাঠান is on; never which key or how many.
+    fn mark_used(&self) {
+        let state = self.state.borrow();
+        let Some(settings) = state.settings.as_ref().filter(|s| s.send_usage_stats()) else { return };
+        if let Some(directory) = settings.path().parent() {
+            usage::mark_used(directory, update::now());
+        }
     }
 
     /// True if the key was used up; false if the app should have it (after the finished syllable).

@@ -293,6 +293,13 @@ elif (( ${#NEW_ENGINES[@]} )); then
     fi
 fi
 
+# --- the install signal (usage.py): once per install, as the person who will type ----------------
+# Nothing while ব্যবহারের ডাটা পাঠান is off; a failure is silent and the engine tries again later.
+if [[ -z "${DESTDIR:-}" ]]; then
+    run_as_typist env PYTHONPATH="$LIBDIR" timeout 15 python3 -m nukta_bangla.usage install \
+        >/dev/null 2>&1 || true
+fi
+
 echo
 if [[ -n $RITI_SO ]]; then
     echo "Installed নুকতা বাংলা $VERSION with both layouts: Bijoy and phonetic."

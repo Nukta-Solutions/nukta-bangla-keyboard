@@ -367,7 +367,12 @@ mod app {
         let argument = std::env::args().nth(1).unwrap_or_default();
         match argument.as_str() {
             "--enable" => {
-                win::prepare_data_directory();
+                let directory = win::prepare_data_directory();
+                // The installer's first step, before this version writes any setting: whether this
+                // install is an update, for the install signal (usage.rs).
+                if Settings::new(&directory).send_usage_stats() {
+                    nukta_bangla::usage::decide_upgrade(&directory);
+                }
                 if win::enable_for_user(true).is_ok() { 0 } else { 1 }
             }
             "--disable" => {

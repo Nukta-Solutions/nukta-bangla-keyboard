@@ -74,6 +74,15 @@ NEW="$(ls -td "$DIR"/NuktaBangla*.localized/NuktaBangla.app 2>/dev/null | head -
 [ -d "$DIR/NuktaBangla.app" ] || [ -z "$NEW" ] || mv "$NEW" "$DIR/NuktaBangla.app"
 rm -rf "$DIR"/NuktaBangla*.localized
 killall NuktaBangla 2>/dev/null || true
+# The install signal (UsageStats, plan ছ), once, as the person at the screen: in the background, so
+# the installer never waits on the network (the app gives up after 12 seconds). Nothing while
+# ব্যবহারের ডাটা পাঠান is off; a failure is tried again on the next switch to the keyboard.
+U="$(stat -f %Su /dev/console)"
+UID_="$(id -u "$U" 2>/dev/null)"
+if [ -n "$UID_" ] && [ "$UID_" -ge 501 ]; then
+    launchctl asuser "$UID_" sudo -u "$U" "$DIR/NuktaBangla.app/Contents/MacOS/NuktaBangla" --install-ping \
+        </dev/null >/dev/null 2>&1 &
+fi
 exit 0
 SH
 chmod +x "$WORK/scripts/postinstall"

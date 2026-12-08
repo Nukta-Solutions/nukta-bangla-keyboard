@@ -266,8 +266,9 @@ def check_if_due():
     """A layout got the focus: asks GitHub in the background if a day has passed since it last
     answered, or else shows what an earlier check found. Nothing at all while update checks are
     off, and never more than one request at a time. The day's usage ping goes from here too, update
-    checks on or not (usage.py)."""
+    checks on or not (usage.py), after the install signal if that has not reached the server yet."""
     from . import usage
+    usage.pinger.install_if_due()
     usage.pinger.ping_if_due()
     if not Settings().auto_update_check:
         return

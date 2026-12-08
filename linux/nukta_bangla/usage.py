@@ -12,6 +12,11 @@ path. The server turns away a ping with any other field.
   next day.
 - While ``sendUsageStats`` is off nothing is sent.
 
+The install signal (plan, ছ) goes once per install: the ping's fields without the layout, and
+whether an older version's settings or data were already there (an update, not a new install).
+install.sh sends it (``python3 -m nukta_bangla.usage install``); when that fails, or a .deb left no
+step to send it from, a layout getting the focus tries again.
+
     ~/.config/nukta-bangla/usage.json
 """
 
@@ -24,11 +29,13 @@ import time
 import urllib.request
 import uuid
 
-from .settings import Settings, config_directory
+from .settings import Settings, config_directory, data_directory
 
 PING_URL = "https://nukta-bangla-keyboard.nukta.app/ping"
 #: The uninstall signal: one, as the keyboard is removed (send_uninstall).
 UNINSTALL_URL = "https://nukta-bangla-keyboard.nukta.app/uninstall"
+#: The install signal: once per install (install_if_due).
+INSTALL_URL = "https://nukta-bangla-keyboard.nukta.app/install"
 DAY = 24 * 60 * 60
 STATE_FILE = "usage.json"
 LAYOUTS = ("bijoy", "phonetic")
@@ -86,6 +93,34 @@ def ping_body(install_id, layout, os_text=None, machine=None):
     }
 
 
+def install_body(install_id, upgrade, os_text=None, machine=None):
+    """The install signal: exactly the six fields the server takes, or None on a processor it
+    doesn't."""
+    processor = arch(machine)
+    if processor is None:
+        return None
+    return {
+        "id": install_id,
+        "platform": "linux",
+        "version": current(),
+        "os": os_text if os_text is not None else os_name(),
+        "arch": processor,
+        "upgrade": bool(upgrade),
+    }
+
+
+def earlier_install(directories):
+    """Whether an older version left settings or data behind: anything in these directories
+    besides usage.json."""
+    for directory in directories:
+        try:
+            if any(entry.name != STATE_FILE for entry in os.scandir(directory)):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def uninstall_body(install_id):
     """The uninstall signal: the install id, the platform and this version, nothing more."""
     return {"id": install_id, "platform": "linux", "version": current()}
@@ -111,6 +146,11 @@ class State:
         self.last_ping = _number(value.get("lastPing"))
         layout = value.get("layout")
         self.layout = layout if layout in LAYOUTS else None
+        #: The install signal reached the server; it is never sent again.
+        self.install_sent = value.get("installSent") is True
+        upgrade = value.get("upgrade")
+        #: Decided once, before this version writes anything: None until then.
+        self.upgrade = upgrade if isinstance(upgrade, bool) else None
 
     def ensure_id(self):
         if self.id is None:
@@ -126,6 +166,10 @@ class State:
             value["id"] = self.id
         if self.layout is not None:
             value["layout"] = self.layout
+        if self.upgrade is not None:
+            value["upgrade"] = self.upgrade
+        if self.install_sent:
+            value["installSent"] = True
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             temporary = f"{self.path}.{os.getpid()}.tmp"
@@ -162,6 +206,9 @@ class Pinger:
         self._layout = None
         self._enabled = None
         self._sending = False
+        self._installing = False
+        #: Set once the install signal is known to be sent, so the file is not read again.
+        self._installed = False
 
     def _settings(self):
         return Settings(self._settings_path)
@@ -211,6 +258,49 @@ class Pinger:
         else:
             work()
 
+    def install_if_due(self, send=None, background=True, earlier=None):
+        """Sends the install signal unless it already reached the server. The first call decides
+        whether this is an update (``earlier``: an older version's files were there; read from the
+        config and data directories when None) and keeps that, with the id, in usage.json, so a
+        retry says the same. `send` (the body → True on a 204) is for tests."""
+        if self._installed or not self.enabled:
+            return
+        with self._file:
+            state = self._state()
+            if state.install_sent:
+                self._installed = True
+                return
+            if state.upgrade is None:
+                if earlier is None:
+                    earlier = earlier_install([os.path.dirname(state.path), data_directory()])
+                state.upgrade = bool(earlier)
+                state.ensure_id()
+                state.save()
+            body = install_body(state.id, state.upgrade)
+        if body is None:
+            return
+        with self._lock:
+            if self._installing:
+                return
+            self._installing = True
+
+        def work():
+            try:
+                if (send or (lambda b: post(b, timeout=10, url=INSTALL_URL)))(body):
+                    with self._file:
+                        state = self._state()
+                        state.install_sent = True
+                        state.save()
+                    self._installed = True
+            finally:
+                with self._lock:
+                    self._installing = False
+
+        if background:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
     def _ping(self, now, send):
         with self._file:
             state = self._state()
@@ -229,7 +319,7 @@ class Pinger:
 
 
 def post(body, timeout=15, url=PING_URL):
-    """Sends a ping (or, with ``url``, the uninstall signal). True only for the server's 204.
+    """Sends a ping (or, with ``url``, the install or uninstall signal). True only for the server's 204.
     Blocks: call it off the IBus thread."""
     request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
@@ -256,3 +346,10 @@ def send_uninstall(path=None, settings_path=None, send=None):
     if install_id is None:
         return False
     return (send or (lambda body: post(body, timeout=8, url=UNINSTALL_URL)))(uninstall_body(install_id))
+
+
+if __name__ == "__main__":
+    # install.sh, as the person who will type: `python3 -m nukta_bangla.usage install`.
+    import sys
+    if sys.argv[1:] == ["install"]:
+        pinger.install_if_due(background=False)

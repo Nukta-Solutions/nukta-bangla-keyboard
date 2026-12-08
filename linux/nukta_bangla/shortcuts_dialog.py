@@ -13,11 +13,13 @@ import sys
 
 from . import shortcuts as store
 from .settings import data_directory
+from .settings_window import brand_application
 
 try:
     import gi
 
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GLib, Gtk, Pango
 except (ImportError, ValueError):
     Gtk = None
@@ -304,6 +306,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: the shortcuts dialog needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

@@ -18,11 +18,13 @@ import sys
 import time
 
 from . import updates
+from .settings_window import brand_application
 
 try:
     import gi
 
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 except (ImportError, ValueError):
     Gtk = None
@@ -251,6 +253,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         _notify(mode)
         return 0
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

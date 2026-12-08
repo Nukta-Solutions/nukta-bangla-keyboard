@@ -14,6 +14,7 @@ import sys
 
 from . import learning
 from . import shortcuts as store
+from .settings_window import brand_application
 from .settings import data_directory
 from .shortcuts_dialog import CSS, _label
 
@@ -21,6 +22,7 @@ try:
     import gi
 
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GLib, Gtk, Pango
 except (ImportError, ValueError):
     Gtk = None
@@ -291,6 +293,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: this window needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS + EXTRA_CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

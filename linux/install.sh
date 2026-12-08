@@ -177,6 +177,10 @@ echo "Installing to $LIBDIR…"
 # windows draw, as on macOS and Windows.
 "${SUDO[@]}" install -m 644 icons/nukta-bangla.svg icons/nu-logo.svg "$LIBDIR/icons/"
 "${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla nukta-bangla-settings "$LIBDIR/"
+# The same icon under the theme name "nukta-bangla", so the dock, the app list and the desktop's
+# own lists find it by name, like any installed app's.
+"${SUDO[@]}" install -d "$DATADIR/icons/hicolor/scalable/apps"
+"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg "$DATADIR/icons/hicolor/scalable/apps/nukta-bangla.svg"
 # The settings window's আনইন্সটল runs this copy's uninstaller (nukta_bangla/uninstall.py).
 "${SUDO[@]}" install -m 755 uninstall.sh "$LIBDIR/"
 # MIT: ship the notice with the installed copy. ../LICENSE in a clone, ./LICENSE in a package.
@@ -238,7 +242,7 @@ Name=নুকতা বাংলা সেটিংস
 Name[en]=Nukta Bangla Settings
 Comment=লেআউট, লেখার ধরন, আপডেট
 Exec=$PREFIX/share/ibus-nukta-bangla/nukta-bangla-settings
-Icon=$PREFIX/share/ibus-nukta-bangla/icons/nukta-bangla.svg
+Icon=nukta-bangla
 Terminal=false
 Categories=Settings;
 Keywords=Bangla;Bengali;keyboard;Nukta;বাংলা;
@@ -255,6 +259,7 @@ if [[ -z "${DESTDIR:-}" ]] && command -v ibus >/dev/null; then
     # without touching it: without this the session keeps typing with the code we just replaced.
     # It belongs to this user's daemon, so no sudo — and IBus respawns it on the next keystroke.
     pkill -f "$LIBDIR/ibus-engine-nukta-bangla" >/dev/null 2>&1 || true
+    "${SUDO[@]}" gtk-update-icon-cache -q -t "$DATADIR/icons/hicolor" >/dev/null 2>&1 || true
     ibus write-cache >/dev/null 2>&1 || true
     ibus restart >/dev/null 2>&1 || true
 fi

@@ -205,12 +205,15 @@ def main(argv):
         import gi
 
         gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
         from gi.repository import Gdk, Gtk
     except (ImportError, ValueError):
         Gtk = None
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: the guide needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1
+    from .settings_window import brand_application
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

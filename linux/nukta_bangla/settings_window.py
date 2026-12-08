@@ -269,6 +269,19 @@ def _logo(width):
         return None
 
 
+#: The settings launcher's file name without ".desktop": a window whose program name is this is
+#: grouped under that launcher, with its icon, in the dock.
+APPLICATION_ID = "nukta-bangla-settings"
+
+
+def brand_application():
+    """Every window runs as a process of its own (``python3 -m nukta_bangla.…``), and the desktop
+    would otherwise show each as a second, icon-less "python3" entry next to the launcher."""
+    GLib.set_prgname(APPLICATION_ID)
+    Gdk.set_program_class(APPLICATION_ID)
+    Gtk.Window.set_default_icon_name("nukta-bangla")
+
+
 class SettingsWindow(Gtk.Window if Gtk else object):
     def __init__(self):
         super().__init__(title="নুকতা বাংলা — সেটিংস")
@@ -736,6 +749,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: the settings window needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

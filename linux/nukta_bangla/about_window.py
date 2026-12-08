@@ -15,7 +15,7 @@ import sys
 import threading
 
 from . import updates
-from .settings_window import (CHECKING, CSS, FAILED, FOUND, IDLE, LATEST, Gtk, _add_class,
+from .settings_window import (CHECKING, CSS, FAILED, FOUND, IDLE, LATEST, Gtk, _add_class, brand_application,
                               _icon_path, _label, _logo, _rule, check_text, phonetic_installed)
 
 if Gtk is not None:
@@ -168,6 +168,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         print("নুকতা বাংলা: this window needs GTK 3 (python3-gi).", file=sys.stderr)
         return 1
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,

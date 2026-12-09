@@ -143,7 +143,7 @@ if [[ $PHONETIC != no ]] && ! find_riti; then
         if [[ $PHONETIC == yes ]]; then
             build=yes
         elif [[ -t 0 ]]; then
-            echo "Phonetic typing (Avro Phonetic) needs riti built from source — a few minutes with Rust,"
+            echo "Phonetic typing needs riti built from source — a few minutes with Rust,"
             echo "which is already installed. The Bijoy layout does not need it."
             read -r -p "Build it now? [Y/n] " answer
             [[ ${answer:-y} =~ ^[Nn] ]] || build=yes
@@ -173,8 +173,16 @@ python3 -m unittest discover -s tests -q
 echo "Installing to $LIBDIR…"
 "${SUDO[@]}" install -d "$LIBDIR/nukta_bangla" "$LIBDIR/icons" "$COMPONENTDIR"
 "${SUDO[@]}" install -m 644 nukta_bangla/*.py "$LIBDIR/nukta_bangla/"
-"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg "$LIBDIR/icons/"
-"${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla "$LIBDIR/"
+# nukta-bangla.svg is the square icon (launcher, IBus lists); nu-logo.svg the 37 × 28 logo the
+# windows draw, as on macOS and Windows.
+"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg icons/nu-logo.svg "$LIBDIR/icons/"
+"${SUDO[@]}" install -m 755 ibus-engine-nukta-bangla nukta-bangla-settings "$LIBDIR/"
+# The same icon under the theme name "nukta-bangla", so the dock, the app list and the desktop's
+# own lists find it by name, like any installed app's.
+"${SUDO[@]}" install -d "$DATADIR/icons/hicolor/scalable/apps"
+"${SUDO[@]}" install -m 644 icons/nukta-bangla.svg "$DATADIR/icons/hicolor/scalable/apps/nukta-bangla.svg"
+# The settings window's আনইন্সটল runs this copy's uninstaller (nukta_bangla/uninstall.py).
+"${SUDO[@]}" install -m 755 uninstall.sh "$LIBDIR/"
 # MIT: ship the notice with the installed copy. ../LICENSE in a clone, ./LICENSE in a package.
 for license in ../LICENSE LICENSE; do
     [[ -f $license ]] && { "${SUDO[@]}" install -m 644 "$license" "$LIBDIR/LICENSE"; break; }
@@ -203,6 +211,13 @@ if [[ -n $RITI_SO ]]; then
     fi
 fi
 
+# The layouts this install brings that the last one did not have. Only these go into the user's
+# input sources below, so an update never brings back a layout someone took out.
+NEW_ENGINES=()
+for engine in nukta-bangla ${RITI_SO:+nukta-bangla-phonetic}; do
+    grep -q "<name>$engine</name>" "$COMPONENTDIR/nukta-bangla.xml" 2>/dev/null || NEW_ENGINES+=("$engine")
+done
+
 XML=$(mktemp)
 trap 'rm -f "$XML"' EXIT
 # No riti: drop the phonetic engine between the markers, so only Bijoy is offered.
@@ -216,13 +231,73 @@ sed -e "s|@EXEC@|$PREFIX/share/ibus-nukta-bangla/ibus-engine-nukta-bangla|" \
     nukta-bangla.xml.in > "$XML"
 "${SUDO[@]}" install -m 644 "$XML" "$COMPONENTDIR/nukta-bangla.xml"
 
+# The settings window in the desktop's app list ("নুকতা বাংলা সেটিংস"); the top-bar menu's সেটিংস
+# opens it too.
+DESKTOP=$(mktemp)
+trap 'rm -f "$XML" "$DESKTOP"' EXIT
+cat > "$DESKTOP" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=নুকতা বাংলা সেটিংস
+Name[en]=Nukta Bangla Settings
+Comment=লেআউট, লেখার ধরন, আপডেট
+Exec=$PREFIX/share/ibus-nukta-bangla/nukta-bangla-settings
+Icon=nukta-bangla
+Terminal=false
+Categories=Settings;
+Keywords=Bangla;Bengali;keyboard;Nukta;বাংলা;
+ENTRY
+"${SUDO[@]}" install -d "$DATADIR/applications"
+"${SUDO[@]}" install -m 644 "$DESKTOP" "$DATADIR/applications/nukta-bangla-settings.desktop"
+
+# Checked before the restart below, which stops the daemon for a moment.
+IBUS_RUNNING=no
+pgrep -x ibus-daemon >/dev/null 2>&1 && IBUS_RUNNING=yes
+
 if [[ -z "${DESTDIR:-}" ]] && command -v ibus >/dev/null; then
     # A running engine has the old Python already loaded, and `ibus restart` restarts the daemon
     # without touching it: without this the session keeps typing with the code we just replaced.
     # It belongs to this user's daemon, so no sudo — and IBus respawns it on the next keystroke.
     pkill -f "$LIBDIR/ibus-engine-nukta-bangla" >/dev/null 2>&1 || true
+    "${SUDO[@]}" gtk-update-icon-cache -q -t "$DATADIR/icons/hicolor" >/dev/null 2>&1 || true
     ibus write-cache >/dev/null 2>&1 || true
     ibus restart >/dev/null 2>&1 || true
+fi
+
+# --- input sources: ready to type, with nothing to add by hand ------------------------------------
+# The list belongs to the person who will type, so it is written as them: as this user normally
+# (only the file copies above use sudo), or as $SUDO_USER, in their desktop session, when the whole
+# script was run with sudo. Root with no such user (a bare root shell) cannot reach anyone's list.
+run_as_typist() {
+    if [[ $(id -u) -ne 0 ]]; then
+        "$@"
+        return
+    fi
+    local user=${SUDO_USER:-} uid
+    [[ -n $user && $user != root ]] || return 1
+    uid=$(id -u "$user") || return 1
+    [[ -S /run/user/$uid/bus ]] || return 1
+    sudo -u "$user" env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        XDG_RUNTIME_DIR="/run/user/$uid" "$@"
+}
+
+SOURCES=unchanged       # added | manual | unchanged (every layout was there before this install)
+if [[ -n "${DESTDIR:-}" ]]; then
+    SOURCES=staged
+elif (( ${#NEW_ENGINES[@]} )); then
+    if run_as_typist env PYTHONPATH="$LIBDIR" python3 -m nukta_bangla.input_sources add \
+            "${NEW_ENGINES[@]}" 2>/dev/null; then
+        SOURCES=added
+    else
+        SOURCES=manual
+    fi
+fi
+
+# --- the install signal (usage.py): once per install, as the person who will type ----------------
+# Nothing while ব্যবহারের ডাটা পাঠান is off; a failure is silent and the engine tries again later.
+if [[ -z "${DESTDIR:-}" ]]; then
+    run_as_typist env PYTHONPATH="$LIBDIR" timeout 15 python3 -m nukta_bangla.usage install \
+        >/dev/null 2>&1 || true
 fi
 
 echo
@@ -245,23 +320,41 @@ fi
 if [[ -z $RITI_SO ]]; then
     cat <<'MSG'
 
-Phonetic typing (Avro Phonetic) is not installed: it needs riti, a compiled library. To add it,
+Phonetic typing is not installed: it needs riti, a compiled library. To add it,
 install Rust from https://rustup.rs, then run linux/build_riti.sh and linux/install.sh again —
 or use an installer built with phonetic typing included.
 MSG
 fi
-cat <<'MSG'
-
-Then add the keyboard:
+case $SOURCES in
+    added)
+        echo
+        echo "নুকতা বাংলা is in your input sources, ready to type: Super+Space switches to it, and the"
+        echo "top bar shows নু. while it is on. Its menu there has সেটিংস."
+        ;;
+    manual|unchanged)
+        echo
+        if [[ $SOURCES == manual ]]; then
+            echo "Could not add নুকতা বাংলা to your input sources from here; add it once yourself:"
+        else
+            echo "If নুকতা বাংলা is not in your input sources, add it:"
+        fi
+        cat <<'MSG'
   GNOME  Settings → Keyboard → Input Sources → + → Bangla → নুকতা বাংলা - বিজয়
   KDE    System Settings → Keyboard → Virtual Keyboard / Input Method → IBus → add Bangla - নুকতা বাংলা
   Any    ibus-setup → Input Method → Add → Bangla → নুকতা বাংলা - বিজয়
+Both layouts are listed under Bangla: নুকতা বাংলা - বিজয় and নুকতা বাংলা - ফোনেটিক.
+MSG
+        ;;
+esac
+if [[ $SOURCES != staged && $IBUS_RUNNING == no ]]; then
+    cat <<'MSG'
 
-Both layouts are listed under Bangla: **নুকতা বাংলা - বিজয়** and **নুকতা বাংলা - ফোনেটিক**.
-Add either or both; Super+Space switches between whatever you added, and each layout's own menu
-can switch to the other. Phonetic settings live in ~/.config/nukta-bangla/settings.json
-(linux/README.md lists them).
+IBus is not running in this session. GNOME starts it by itself; on KDE, Xfce and others make it the
+input method (Debian/Ubuntu: im-config -n ibus), then log out and back in.
+MSG
+fi
+cat <<'MSG'
 
-If an engine is not listed, run `ibus restart` (or log out and back in). Run ./install.sh again
+If a layout does not show up, run `ibus restart` (or log out and back in). Run ./install.sh again
 after any code change.
 MSG

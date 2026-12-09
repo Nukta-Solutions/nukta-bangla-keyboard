@@ -28,7 +28,8 @@ fn beep(frequency: f32) -> Vec<u8> {
     const LENGTH: f32 = 0.070; // seconds
     const FADE_IN: f32 = 0.003;
     const FADE_OUT: f32 = 0.025;
-    const VOLUME: f32 = 0.25;
+    // Half of the first version's 0.25: that was too loud.
+    const VOLUME: f32 = 0.125;
     let total = (LENGTH * RATE as f32) as usize;
     let samples: Vec<f32> = (0..total)
         .map(|n| {

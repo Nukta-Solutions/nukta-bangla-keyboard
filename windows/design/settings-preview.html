@@ -40,9 +40,9 @@
               background: #1A1312; font-size: 12.5px; color: var(--dim); }
   .titlebar svg.app { width: 18px; height: 14px; }
   .titlebar .spacer { flex: 1; }
-  .titlebar .btn { width: 46px; height: 36px; display: grid; place-items: center; }
-  .titlebar .btn:hover { background: rgba(255,255,255,.08); }
-  .titlebar .btn.close:hover { background: #C42B1C; }
+  .titlebar .tb { width: 46px; height: 36px; display: grid; place-items: center; }
+  .titlebar .tb:hover { background: rgba(255,255,255,.08); }
+  .titlebar .tb.close:hover { background: #C42B1C; }
   .titlebar svg.i { width: 14px; height: 14px; }
 
   .content { padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -110,6 +110,101 @@
   .when:first-of-type { margin-top: 2px; }
   .foot { font-size: 12px; color: var(--faint); text-align: center; margin-top: 2px; }
 
+  /* নিজের শর্টকাট: a small card here; the list is edited in its own dialog (beside it). */
+  .mine-row { display: flex; align-items: center; gap: 16px; }
+  .mine-row .label { flex: 1; font-size: 12.5px; color: var(--dim); line-height: 1.6; }
+  .mine-row .label b { color: var(--ink); font-weight: 400; }
+  .btn { font: 13px/1.45 var(--font); color: var(--ink); background: var(--box); border: 1px solid var(--border);
+         border-radius: 6px; min-height: 34px; padding: 5px 14px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--box-hover); }
+  .btn.primary { background: var(--brand); border-color: transparent; color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+
+  .dialog { width: 460px; border-radius: 10px; overflow: hidden; background: var(--bg);
+            box-shadow: 0 20px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06); }
+  .dialog .content { padding: 22px 24px 18px; gap: 14px; }
+  .dialog h1 { margin: 0; font-size: 19px; font-weight: 700; }
+  .dialog .lead { margin: 4px 0 0; font-size: 12.5px; color: var(--dim); line-height: 1.6; }
+  .add { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; }
+  .add input { min-width: 0; font: 14px/1.45 var(--font); color: var(--ink); background: var(--box);
+               border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; outline: none; }
+  .add input::placeholder { color: var(--faint); }
+  .add input:focus { border-color: #E87A1E; }
+  .add input.code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.5px; }
+  .add input.invalid, .add input.invalid:focus { border-color: #E5484D; box-shadow: inset 0 -2px 0 #E5484D; }
+  .error { margin: -6px 0 0; font-size: 12.5px; line-height: 1.6; color: #FF6B6B; }
+  .warn { margin: 0; font-size: 12.5px; line-height: 1.6; color: #F0A24E; }
+  .list { border: 1px solid var(--border); border-radius: 8px; background: var(--card); max-height: 262px; overflow-y: auto;
+          scrollbar-width: thin; scrollbar-color: #3A3230 transparent; }
+  .item { display: grid; grid-template-columns: 96px 1fr 28px; gap: 8px; align-items: center; padding: 8px 6px 8px 12px;
+          border-top: 1px solid var(--border); cursor: pointer; }
+  .item:first-child { border-top: 0; }
+  .item:hover { background: var(--box); }
+  .item.editing { background: #2A1A13; }
+  .item .c { font: 13px "Cascadia Mono", Consolas, monospace; color: #E87A1E; }
+  .item .t { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .x { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); }
+  .item .x:hover { background: var(--box-hover); color: var(--ink); }
+  .item .x svg { width: 14px; height: 14px; }
+  .empty { padding: 18px 14px; font-size: 13px; color: var(--dim); text-align: center; line-height: 1.7; }
+
+  /* কিবোর্ড যা শিখেছে */
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { padding: 6px 12px; border-radius: 8px; background: var(--box); border: 1px solid var(--border); font-size: 12.5px; color: var(--dim); }
+  .stat b { font-size: 16px; color: var(--ink); font-weight: 600; margin-right: 4px; }
+  .sub { font-size: 12px; color: #E87A1E; font-weight: 600; margin-bottom: -6px; }
+  .item.word { grid-template-columns: 1fr 96px 74px 28px; cursor: default; }
+  .item .r { font: 12.5px "Cascadia Mono", Consolas, monospace; color: var(--dim); }
+  .item .n { font-size: 12px; color: var(--dim); text-align: right; }
+  .item .n.wait { color: #E87A1E; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .actions .spacer { flex: 1; }
+  .btn.danger:hover { border-color: #C42B1C; }
+  .warn .btn { margin: 6px 8px 0 0; min-height: 28px; padding: 3px 12px; }
+
+  /* বিজয় লেআউট: a modal over the settings window. */
+  .window { position: relative; }
+  .layout-btn { margin-top: 12px; }
+  .phonetic .bijoy-only { display: none; }
+  /* Its own window, owned by the settings window (which is too short with Bijoy to hold it). */
+  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 16px; z-index: 5; overflow: auto; }
+  .modal-back[hidden] { display: none; }
+  .modal { width: 812px; max-width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+           box-shadow: 0 20px 50px rgba(0,0,0,.5); padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .modal .top { display: flex; align-items: flex-start; gap: 12px; }
+  .modal .top div { flex: 1; }
+  .modal h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .modal .lead { margin: 3px 0 0; font-size: 12.5px; color: var(--dim); }
+  .modal .x { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); cursor: pointer; border: 0; background: transparent; }
+  .modal .x:hover { background: var(--box-hover); color: var(--ink); }
+  .modal .x svg { width: 15px; height: 15px; }
+  .kb { display: flex; flex-direction: column; gap: 5px; padding: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+  .kb .r { display: flex; gap: 5px; }
+  .key { position: relative; width: 48px; height: 50px; flex: none; border-radius: 6px; background: var(--box);
+         border: 1px solid var(--border); border-bottom-width: 2px; }
+  .key .l { position: absolute; left: 5px; top: 3px; font: 10.5px "Aptos", "Segoe UI", sans-serif; color: var(--faint); }
+  .key .s { position: absolute; right: 5px; top: 2px; font-size: 13px; color: #E87A1E; }
+  .key .n { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 19px; line-height: 1.2; color: var(--ink); }
+  .key.off { opacity: .35; }
+  .key.wide { width: auto; flex: 1; }
+  .key.wide .l { top: 50%; transform: translateY(-50%); left: 10px; font-size: 11.5px; }
+  .kb-legend { display: flex; gap: 18px; font-size: 12px; color: var(--dim); }
+  .kb-legend b { color: #E87A1E; font-weight: 400; }
+  .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 13px; }
+  .tips .t { color: var(--dim); }
+  .tips .t b { color: var(--ink); font-weight: 600; }
+  .tips kbd { font-size: 11.5px; padding: 1px 6px; }
+  .modal.narrow { width: 640px; }
+  .ph-sec { font-size: 12px; color: #E87A1E; font-weight: 600; margin-bottom: -6px; }
+  .pairs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .pair { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px;
+          background: var(--box); border: 1px solid var(--border); border-radius: 6px; font-size: 15px; }
+  .pair code { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--dim); }
+  .ph-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 13px; color: var(--dim); }
+  .ph-rules b { color: var(--ink); font-weight: 600; }
+  .ph-rules code { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--ink); background: var(--box);
+                   border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+
   .phonetic-only { display: none; }
   .phonetic .phonetic-only { display: block; }
   .phonetic .col.phonetic-only { display: flex; }
@@ -132,6 +227,8 @@
     <symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
     <symbol id="i-command" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   </defs>
@@ -142,8 +239,8 @@
     <svg class="app" viewBox="0 0 37 28"><use href="#logo"/></svg>
     <span>নুকতা বাংলা — সেটিংস</span>
     <span class="spacer"></span>
-    <span class="btn"><svg class="i"><use href="#i-min"/></svg></span>
-    <span class="btn close"><svg class="i"><use href="#i-x"/></svg></span>
+    <span class="tb"><svg class="i"><use href="#i-min"/></svg></span>
+    <span class="tb close"><svg class="i"><use href="#i-x"/></svg></span>
   </div>
 
   <div class="content">
@@ -164,6 +261,8 @@
           <button data-layout="phonetic">ফোনেটিক<span class="sub">ami → আমি</span></button>
         </div>
         <p class="hint">F12 চাপলে বা টপ বারের নু লোগোতে ক্লিক করলে বাংলা চালু বা বন্ধ হয়।</p>
+        <button class="btn layout-btn bijoy-only" id="open-bijoy">বিজয় লেআউট দেখুন</button>
+        <button class="btn layout-btn phonetic-only" id="open-phonetic">ফোনেটিক গাইড দেখুন</button>
       </div>
 
       <div class="card phonetic-only">
@@ -202,6 +301,22 @@
         <div class="row"><div class="label"><div class="t">সাজানো</div></div><div class="seg" data-group="dir"><button class="on">উপর-নিচে</button><button>পাশাপাশি</button></div></div>
       </div>
 
+      <div class="card" id="mine">
+        <h2><svg class="i"><use href="#i-zap"/></svg>নিজের শর্টকাট</h2>
+        <div class="mine-row">
+          <div class="label">ছোট কোড লিখলে পুরো লেখাটা তালিকার প্রথমে আসে: <b>asw → আসসালামু আলাইকুম</b>। <span id="count">২টা শর্টকাট আছে।</span></div>
+          <button class="btn" id="open">সাজান…</button>
+        </div>
+      </div>
+
+      <div class="card" id="learned-card">
+        <h2><svg class="i"><use href="#i-book"/></svg>কিবোর্ড যা শিখেছে</h2>
+        <div class="mine-row">
+          <div class="label">অভিধানে নেই এমন শব্দ দুবার লিখলে কিবোর্ড শিখে নেয়, পরে শুরুটা লিখলেই দেখায়: <b>raf → রাফসান</b>। <span id="learned-count">৪টা নতুন শব্দ শিখেছে।</span></div>
+          <button class="btn" id="open-learned">দেখুন…</button>
+        </div>
+      </div>
+
       <div class="card">
         <h2><svg class="i"><use href="#i-command"/></svg>শর্টকাট</h2>
 
@@ -225,10 +340,113 @@
     </div>
     <div class="foot">পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়</div>
   </div>
+
+  <div class="modal-back" id="bijoy-back" hidden>
+    <div class="modal" role="dialog" aria-labelledby="bijoy-title">
+      <div class="top">
+        <div>
+          <h1 id="bijoy-title">বিজয় লেআউট</h1>
+          <p class="lead">কোন বোতামে কোন অক্ষর। Shift চেপে ধরলে বোতামের ওপরের কোণের অক্ষরটা আসে।</p>
+        </div>
+        <button class="x" id="close-bijoy" title="বন্ধ করুন"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="kb" id="kb"></div>
+      <div class="kb-legend"><span>বড় অক্ষর: শুধু বোতাম</span><span><b>কমলা</b>: Shift + বোতাম</span></div>
+      <div class="tips">
+        <div class="t"><b>কার আগে:</b> <kbd>c</kbd> <kbd>j</kbd> → কে, <kbd>d</kbd> <kbd>j</kbd> → কি</div>
+        <div class="t"><b>যুক্তাক্ষর:</b> মাঝে <kbd>g</kbd> দিন, <kbd>j</kbd> <kbd>g</kbd> <kbd>k</kbd> → ক্ত</div>
+        <div class="t"><b>স্বরবর্ণ:</b> <kbd>g</kbd> তারপর কার, <kbd>g</kbd> <kbd>f</kbd> → আ, <kbd>g</kbd> <kbd>d</kbd> → ই</div>
+        <div class="t"><b>রেফ:</b> অক্ষরের পরে <kbd>A</kbd>, <kbd>j</kbd> <kbd>A</kbd> → র্ক</div>
+        <div class="t"><b>য-ফলা, র-ফলা:</b> <kbd>j</kbd> <kbd>Z</kbd> → ক্য, <kbd>j</kbd> <kbd>z</kbd> → ক্র</div>
+        <div class="t"><b>হসন্ত দেখাতে:</b> <kbd>g</kbd> দুবার, <kbd>j</kbd> <kbd>g</kbd> <kbd>g</kbd> → ক্‌</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-back" id="phonetic-back" hidden>
+    <div class="modal narrow" role="dialog" aria-labelledby="phonetic-title">
+      <div class="top">
+        <div>
+          <h1 id="phonetic-title">ফোনেটিক গাইড</h1>
+          <p class="lead">উচ্চারণ যেমন, ইংরেজি অক্ষরে তেমন লিখুন: ami → আমি, bangla → বাংলা। বানান মনে না পড়লে তালিকা থেকে ঠিক শব্দটা বেছে নিন।</p>
+        </div>
+        <button class="x" id="close-phonetic" title="বন্ধ করুন"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="ph-sec">স্বরবর্ণ আর কার</div>
+      <div class="pairs" id="ph-vowels"></div>
+      <div class="ph-sec">যেসব বর্ণ একটু আলাদা (বড় হাতের অক্ষরে অন্য বর্ণ: t → ত, T → ট)</div>
+      <div class="pairs" id="ph-consonants"></div>
+      <div class="ph-rules">
+        <div><b>যুক্তাক্ষর নিজেই হয়:</b> <code>kt</code> → ক্ত, <code>shikkha</code> → শিক্ষা</div>
+        <div><b>রেফ:</b> <code>rr</code>, <code>korrm</code> → কর্ম</div>
+        <div><b>য-ফলা, ব-ফলা:</b> <code>kya</code> → ক্যা, <code>sw</code> → স্ব</div>
+        <div><b>র-ফলা, ঋ-কার:</b> <code>kr</code> → ক্র, <code>krri</code> → কৃ</div>
+        <div><b>দাঁড়ি:</b> <code>.</code> → ।, ইংরেজি ডট <code>.`</code></div>
+        <div><b>হসন্ত দেখাতে:</b> <code>,,</code>, <code>k,,</code> → ক্‌</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dialog" id="dialog">
+  <div class="titlebar">
+    <svg class="app" viewBox="0 0 37 28"><use href="#logo"/></svg>
+    <span>নুকতা বাংলা — নিজের শর্টকাট</span>
+    <span class="spacer"></span>
+    <span class="tb close"><svg class="i"><use href="#i-x"/></svg></span>
+  </div>
+  <div class="content">
+    <div>
+      <h1>নিজের শর্টকাট</h1>
+      <p class="lead">কোডটা পুরো লিখলে লেখাটা তালিকার প্রথমে আসে, সাধারণ শব্দটা থাকে দ্বিতীয়তে। কোডের শুধু শুরুটা মিললে কিছু আসে না।</p>
+    </div>
+    <form class="add" id="add" autocomplete="off">
+      <input class="code" id="code" placeholder="কোড: asw" spellcheck="false">
+      <input id="text" maxlength="300" placeholder="পুরো লেখা" spellcheck="false">
+      <button class="btn primary" id="save" type="submit">যোগ করুন</button>
+    </form>
+    <p class="error" id="code-error" hidden>কোড ১২টা অক্ষরের বেশি হতে পারবে না।</p>
+    <p class="warn" id="warn" hidden></p>
+    <div class="list" id="list"></div>
+    <div class="foot">পরিবর্তন সাথে সাথে সব অ্যাপে চালু হয়</div>
+  </div>
+</div>
+
+<div class="dialog" id="learn">
+  <div class="titlebar">
+    <svg class="app" viewBox="0 0 37 28"><use href="#logo"/></svg>
+    <span>নুকতা বাংলা — কিবোর্ড যা শিখেছে</span>
+    <span class="spacer"></span>
+    <span class="tb close"><svg class="i"><use href="#i-x"/></svg></span>
+  </div>
+  <div class="content">
+    <div>
+      <h1>কিবোর্ড যা শিখেছে</h1>
+      <p class="lead">সব কিছু এই কম্পিউটারেই থাকে, বাইরে কিছু যায় না। এক্সপোর্টের ফাইল দিয়ে অন্য কম্পিউটারে বা মোবাইলে সব নিয়ে যাওয়া যায়।</p>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="sub">নতুন শব্দ</div>
+    <div class="list" id="words"></div>
+    <p class="hint" style="margin:0">লেখার সময় সাজেশন তালিকায় শব্দটা বাছাই করে Shift+Delete চাপলেও কিবোর্ড সেটা ভুলে যায়।</p>
+    <p class="warn" id="learn-msg" hidden></p>
+    <div class="actions">
+      <button class="btn" id="export">এক্সপোর্ট…</button>
+      <button class="btn" id="import">ইমপোর্ট…</button>
+      <span class="spacer"></span>
+      <button class="btn danger" id="forget-all">সব ভুলে যাও</button>
+    </div>
+    <div class="foot">শর্টকাট এখানে মোছে না, সেগুলো "নিজের শর্টকাট" থেকে মুছতে হয়।</div>
+  </div>
 </div>
 
 <div class="note">
   <b>সেটিংস: নতুন ডিজাইনের প্রিভিউ</b><br>
+  • নতুন: লেআউট কার্ডে বিজয় বাছা থাকলে <b>বিজয় লেআউট দেখুন</b>, ফোনেটিক বাছা থাকলে <b>ফোনেটিক গাইড দেখুন</b>। চাপলে সেটিংসের ওপরে আলাদা উইন্ডো খোলে। ✕, Esc বা বাইরে ক্লিক করলে বন্ধ হয়।<br>
+  • নতুন: <b>কিবোর্ড যা শিখেছে</b> কার্ড। <b>দেখুন…</b> চাপলে নিচের ডায়ালগ: কতটা শিখেছে, নতুন শব্দের তালিকা (× দিয়ে মোছা), এক্সপোর্ট, ইমপোর্ট আর সব ভুলে যাওয়া।<br>
+  • <b>ইমপোর্ট…</b> চেপে দেখুন: একই কোডের শর্টকাট দুই জায়গায় আলাদা হলে জিজ্ঞেস করে কোনটা রাখবেন।<br>
+  • <b>সব ভুলে যাও</b> একবার চাপলে নিশ্চিত হতে চায়, আবার চাপলে মোছে।<br>
+  • নতুন: ডানে <b>নিজের শর্টকাট</b> কার্ড। <b>সাজান…</b> চাপলে পাশের ডায়ালগ খোলে: যোগ, বদল আর মোছা সেখানে। পুরো তালিকা সেটিংসে রাখলে উইন্ডো ল্যাপটপের পর্দার চেয়ে লম্বা হয়ে যেত।<br>
+  • ডায়ালগে <b>ami</b> বা <b>asw</b> কোড দিয়ে দেখুন: অভিধানের শব্দ হলে সতর্ক করে, আবার চাপলে রাখে।<br>
   • উপরে <b>বিজয় / ফোনেটিক</b> বদলে দেখুন: বিজয়ে শুধু লেআউট, ফোনেটিকে সব অপশন।<br>
   • টাইপিং মোডে <b>শুধু ফোনেটিক</b> বাছলে সাজেশনের অংশ ধূসর হয়।<br>
   • সুইচ, বোতাম সব ক্লিক করে দেখা যায়।<br>
@@ -249,7 +467,142 @@
     document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x === m));
     document.getElementById("suggestions").classList.toggle("disabled", m.dataset.mode === "only");
   });
+  // নিজের শর্টকাট
+  const SC = { asw: "আসসালামু আলাইকুম", tnx: "অনেক ধন্যবাদ" };
+  // A few of what the dictionary check finds (the real one asks the dictionary).
+  const WORDS = { ami: "আমি", asw: "অশ্ব", ty: "টয়", gm: "গম", bari: "বাড়ি", kemon: "কেমন", asl: "আসল" };
+  const bn = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+  const $ = id => document.getElementById(id);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  let pending = null, editing = null;
+  function draw() {
+    const codes = Object.keys(SC).sort();
+    $("list").innerHTML = codes.length ? codes.map(c =>
+      `<div class="item${c === editing ? " editing" : ""}" data-c="${c}"><span class="c">${c}</span><span class="t">${esc(SC[c])}</span>` +
+      `<span class="x" data-x="${c}" title="মুছুন"><svg class="i"><use href="#i-x"/></svg></span></div>`).join("")
+      : `<div class="empty">এখনো কোনো শর্টকাট নেই।<br>যেমন: asw → আসসালামু আলাইকুম</div>`;
+    $("count").textContent = codes.length ? `${bn(codes.length)}টা শর্টকাট আছে।` : "এখনো কোনো শর্টকাট নেই।";
+  }
+  function reset() { pending = null; $("warn").hidden = true; $("save").textContent = editing ? "বদলান" : "যোগ করুন"; checkLength(); }
+  $("code").oninput = () => {
+    $("code").value = $("code").value.replace(/[^a-zA-Z]/g, "");
+    const c = $("code").value.toLowerCase();
+    editing = SC[c] ? c : null; reset(); draw();
+  };
+  // More than 12 letters: a red line under the code box and a red message, and it isn't saved.
+  function checkLength() {
+    const tooLong = $("code").value.length > 12;
+    $("code").classList.toggle("invalid", tooLong);
+    $("code-error").hidden = !tooLong;
+    return !tooLong;
+  }
+  $("text").oninput = reset;
+  $("add").onsubmit = e => {
+    e.preventDefault();
+    const code = $("code").value.trim().toLowerCase(), text = $("text").value.trim();
+    const warn = (t, label) => { $("warn").innerHTML = t; $("warn").hidden = false; if (label) $("save").textContent = label; };
+    if (!checkLength()) return $("code").focus();
+    if (code.length < 2) return warn("কোড অন্তত ২টা ইংরেজি অক্ষর।");
+    if (!text) return warn("পুরো লেখাটা দিন।");
+    if (pending !== code && WORDS[code] && !SC[code]) {
+      pending = code;
+      return warn(`<b>${code}</b> দিয়ে অভিধানের শব্দ «${WORDS[code]}»-ও লেখা হয়। শর্টকাট করলে ${WORDS[code]} লিখতে গেলে আগে শর্টকাট আসবে। তবুও রাখতে আবার চাপুন।`, "তবুও যোগ করুন");
+    }
+    SC[code] = text; $("code").value = ""; $("text").value = ""; editing = null; reset(); draw(); $("code").focus();
+  };
+  $("list").onclick = e => {
+    const x = e.target.closest("[data-x]");
+    if (x) {
+      delete SC[x.dataset.x];
+      if (editing === x.dataset.x) { editing = null; $("code").value = ""; $("text").value = ""; }
+      reset(); draw(); return;
+    }
+    const row = e.target.closest("[data-c]"); if (!row) return;
+    editing = row.dataset.c; $("code").value = editing; $("text").value = SC[editing]; reset(); draw(); $("text").focus();
+  };
+  $("open").onclick = () => $("dialog").scrollIntoView({ behavior: "smooth", block: "center" });
+  draw();
+  document.querySelectorAll(".mode").forEach(m => m.addEventListener("click", () =>
+    $("mine").classList.toggle("disabled", m.dataset.mode === "only")));
+
+  // কিবোর্ড যা শিখেছে
+  let WORDS_LEARNED = [
+    { w: "রাফসান", r: "rafsan", n: 7 }, { w: "নুকতা", r: "nukta", n: 5 }, { w: "টুম্পা", r: "tumpa", n: 3 },
+    { w: "ঢাবি", r: "dhabi", n: 2 }, { w: "মিমি", r: "mimi", n: 1 },
+  ];
+  let learnedStats = { pairs: 340, picks: 56 };
+  let confirmForget = false;
+  function learnMsg(html) { $("learn-msg").innerHTML = html; $("learn-msg").hidden = !html; }
+  function drawLearned() {
+    const learned = WORDS_LEARNED.filter(x => x.n >= 2).length, learning = WORDS_LEARNED.length - learned;
+    const stat = (n, t) => `<span class="stat"><b>${bn(n)}</b>${t}</span>`;
+    $("stats").innerHTML = stat(learned, "নতুন শব্দ") + stat(learning, "শিখছে") + stat(learnedStats.pairs, "শব্দজোড়") +
+      stat(learnedStats.picks, "বাছাই মনে রাখা") + stat(Object.keys(SC).length, "শর্টকাট");
+    $("words").innerHTML = WORDS_LEARNED.length ? WORDS_LEARNED.map((x, i) =>
+      `<div class="item word"><span class="t">${x.w}</span><span class="r">${x.r}</span>` +
+      `<span class="n${x.n < 2 ? " wait" : ""}">${x.n < 2 ? "আরও ১ বার" : bn(x.n) + " বার"}</span>` +
+      `<span class="x" data-w="${i}" title="ভুলে যাও"><svg class="i"><use href="#i-x"/></svg></span></div>`).join("")
+      : `<div class="empty">এখনো কোনো নতুন শব্দ শেখেনি।<br>অভিধানে নেই এমন একটা শব্দ (যেমন একটা নাম) দুবার লিখে দেখুন।</div>`;
+    $("learned-count").textContent = learned ? `${bn(learned)}টা নতুন শব্দ শিখেছে।` : "এখনো কোনো নতুন শব্দ শেখেনি।";
+    $("forget-all").textContent = confirmForget ? "নিশ্চিত? আবার চাপুন" : "সব ভুলে যাও";
+  }
+  $("words").onclick = e => {
+    const x = e.target.closest("[data-w]"); if (!x) return;
+    WORDS_LEARNED.splice(+x.dataset.w, 1); drawLearned();
+  };
+  $("forget-all").onclick = () => {
+    if (!confirmForget) { confirmForget = true; learnMsg("নতুন শব্দ, শব্দজোড় আর মনে রাখা বাছাই সব মুছে যাবে। শর্টকাট থাকবে।"); drawLearned(); return; }
+    confirmForget = false; WORDS_LEARNED = []; learnedStats = { pairs: 0, picks: 0 };
+    learnMsg("সব ভুলে গেছে। শর্টকাটগুলো আছে।"); drawLearned();
+  };
+  $("export").onclick = () => { confirmForget = false; learnMsg("<b>nukta-bangla-backup.json</b> সেভ হয়েছে। এটা দিয়ে অন্য কম্পিউটারে ইমপোর্ট করা যাবে।"); drawLearned(); };
+  $("import").onclick = () => {
+    confirmForget = false;
+    WORDS_LEARNED.push({ w: "সোহেল", r: "sohel", n: 4 }); learnedStats.pairs += 120; learnedStats.picks += 9;
+    learnMsg(`ইমপোর্ট হয়েছে, আগের শেখার সঙ্গে মিলে গেছে: ${bn(1)}টা শব্দ, ${bn(120)}টা শব্দজোড়, ${bn(9)}টা বাছাই।<br>` +
+      `<b>asw</b> শর্টকাট দুই জায়গাতেই আছে, লেখা আলাদা: এখানে «${SC.asw || "—"}», ফাইলে «সালাম»।<br>` +
+      `<button class="btn" id="keep-mine">এখানেরটা রাখুন</button><button class="btn" id="take-file">ফাইলেরটা নিন</button>`);
+    drawLearned();
+  };
+  $("learn-msg").onclick = e => {
+    if (e.target.id === "take-file") { SC.asw = "সালাম"; draw(); learnMsg("ফাইলের শর্টকাট নেওয়া হয়েছে।"); }
+    else if (e.target.id === "keep-mine") learnMsg("এখানের শর্টকাট রাখা হয়েছে।");
+  };
+  $("open-learned").onclick = () => $("learn").scrollIntoView({ behavior: "smooth", block: "center" });
+  drawLearned();
+  document.querySelectorAll(".mode").forEach(m => m.addEventListener("click", () =>
+    $("learned-card").classList.toggle("disabled", m.dataset.mode === "only")));
+
+  // বিজয় লেআউট: [key, alone, with Shift] (windows/src/bijoy/keymap.rs). ◌ marks a kar or sign.
+  const KB = [
+    [["`"], ["1", "১"], ["2", "২"], ["3", "৩"], ["4", "৪", "৳"], ["5", "৫"], ["6", "৬"], ["7", "৭", "◌ঁ"], ["8", "৮"], ["9", "৯"], ["0", "০"], ["-"], ["="], ["Backspace", null, null, "wide"]],
+    [["Tab", null, null, "wide"], ["Q", "ঙ", "◌ং"], ["W", "য", "য়"], ["E", "ড", "ঢ"], ["R", "প", "ফ"], ["T", "ট", "ঠ"], ["Y", "চ", "ছ"], ["U", "জ", "ঝ"], ["I", "হ", "ঞ"], ["O", "গ", "ঘ"], ["P", "ড়", "ঢ়"], ["["], ["]"], ["\\", "ৎ", "◌ঃ"]],
+    [["Caps", null, null, "wide"], ["A", "◌ৃ", "র্"], ["S", "◌ু", "◌ূ"], ["D", "◌ি", "◌ী"], ["F", "◌া", "অ"], ["G", "◌্", "।"], ["H", "ব", "ভ"], ["J", "ক", "খ"], ["K", "ত", "থ"], ["L", "দ", "ধ"], [";"], ["'"], ["Enter", null, null, "wide"]],
+    [["Shift", null, null, "wide"], ["Z", "◌্র", "◌্য"], ["X", "◌ো", "◌ৌ"], ["C", "◌ে", "◌ৈ"], ["V", "র", "ল"], ["B", "ন", "ণ"], ["N", "স", "ষ"], ["M", "ম", "শ"], [","], ["."], ["/"], ["Shift", null, null, "wide"]],
+  ];
+  $("kb").innerHTML = KB.map(row => `<div class="r">${row.map(([l, n, s, wide]) =>
+    `<div class="key${wide ? " wide" : ""}${!wide && !n ? " off" : ""}"><span class="l">${esc(l)}</span>` +
+    (s ? `<span class="s">${s}</span>` : "") + (n ? `<span class="n">${n}</span>` : "") + `</div>`).join("")}</div>`).join("");
+  const showBijoy = on => { $("bijoy-back").hidden = !on; if (on) $("close-bijoy").focus(); };
+  $("open-bijoy").onclick = () => showBijoy(true);
+  $("close-bijoy").onclick = () => showBijoy(false);
+  $("bijoy-back").onclick = e => { if (e.target.id === "bijoy-back") showBijoy(false); };
+  // ফোনেটিক গাইড: checked against riti's parser (okkhor), e.g. korrm → কর্ম, .` → .
+  const pairs = list => list.map(([r, b]) => `<span class="pair"><code>${esc(r)}</code>${b}</span>`).join("");
+  $("ph-vowels").innerHTML = pairs([["o", "অ"], ["a", "আ া"], ["i", "ই ি"], ["I", "ঈ ী"], ["u", "উ ু"], ["U", "ঊ ূ"],
+    ["rri", "ঋ ৃ"], ["e", "এ ে"], ["OI", "ঐ ৈ"], ["O", "ও ো"], ["OU", "ঔ ৌ"]]);
+  $("ph-consonants").innerHTML = pairs([["kh", "খ"], ["gh", "ঘ"], ["Ng", "ঙ"], ["c", "চ"], ["ch", "ছ"], ["jh", "ঝ"],
+    ["NG", "ঞ"], ["T", "ট"], ["Th", "ঠ"], ["D", "ড"], ["Dh", "ঢ"], ["N", "ণ"], ["th", "থ"], ["dh", "ধ"], ["f", "ফ"],
+    ["v", "ভ"], ["z", "য"], ["sh", "শ"], ["Sh", "ষ"], ["R", "ড়"], ["y", "য়"], ["t``", "ৎ"], ["ng", "ং"], ["^", "ঁ"]]);
+  const showPhonetic = on => { $("phonetic-back").hidden = !on; if (on) $("close-phonetic").focus(); };
+  $("open-phonetic").onclick = () => showPhonetic(true);
+  $("close-phonetic").onclick = () => showPhonetic(false);
+  $("phonetic-back").onclick = e => { if (e.target.id === "phonetic-back") showPhonetic(false); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { showBijoy(false); showPhonetic(false); } });
+
   if (location.hash === "#phonetic") document.querySelector('[data-layout="phonetic"]').click();
+  if (location.hash === "#bijoy-layout") showBijoy(true);
+  if (location.hash === "#phonetic-guide") { document.querySelector('[data-layout="phonetic"]').click(); showPhonetic(true); }
 </script>
 </body>
 </html>

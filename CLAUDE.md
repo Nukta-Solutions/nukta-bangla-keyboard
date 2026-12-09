@@ -1,11 +1,19 @@
 # নুকতা বাংলা
 
-## Team
-- Asif writes all the code, the macOS Swift code included (on Windows, where it can't be compiled),
-  and releases Windows and Linux.
-- Harun's only part is the Mac release: on his Mac mini (Developer ID certificates and the `nukta`
-  notarytool profile in its keychain) he runs `scripts/release-mac.sh <tag>`, which builds and
-  notarizes the .dmg, uploads it and publishes. Keep his side to that one command.
+## Contributing
+- Anyone can contribute to any part of the code, the macOS Swift code included. Swift can't be
+  compiled on Windows: `macos.yml` builds and tests it on every push to main, and a Mac change
+  is tried on a real Mac before a release with macOS.
+- Asif and Harun make releases (see Release rules below). A macOS release needs a Mac with the
+  Developer ID certificates and the `nukta` notarytool profile in its keychain (Harun's Mac mini
+  has them): there `scripts/release-mac.sh <tag>` builds and notarizes the .dmg, uploads it and
+  publishes. Keep the Mac release side to that one command.
+- Usage statistics, crash reports, feedback, install and uninstall signals: the plan and task
+  list is `docs/usage-stats-plan.md` in the nukta-bangla-stats repo (each `- [ ]` is still to do;
+  tick it in the same commit that finishes it). Its never-send list ("যা কখনো পাঠানো যাবে না")
+  binds every line of that code: a keyboard sees everything typed.
+- The 1.0.6 test list is https://claude.ai/artifact/9rYqm5Gv1scSUXKRkxtvyC: each item says what
+  to type and what should happen.
 
 ## Release rules
 - Platforms are released separately, on one version line: a release carries only the platforms in
@@ -23,12 +31,12 @@
 - Pushing a `v*` tag runs `.github/workflows/release.yml`: it checks the three versions against the
   tag, builds Windows and Linux into the draft, and builds macOS only when the Apple signing secrets
   are set (they aren't). The draft is then published by hand for a Windows/Linux-only release, or by
-  Harun's `scripts/release-mac.sh <tag>` for one with macOS. Full steps are in README.md, "Releasing".
+  `scripts/release-mac.sh <tag>` on the Mac with the certificates for one with macOS. Full steps are in README.md, "Releasing".
 - `releases/latest/download/<name>` only works for platforms in the latest release: the website's
   button for a platform left out links to that platform's last release (macOS: v1.0.2).
 
 ## CI rules
-- GitHub Actions run only for `main`: `windows.yml` and `macos.yml` (an unsigned build and test of
-  the Swift code, so a broken Mac build is caught before Harun's release) on pushes to main
+- GitHub Actions run only for `main`: `windows.yml`, `linux.yml` and `macos.yml` (the last an unsigned build and test of
+  the Swift code, so a broken Mac build is caught before a Mac release) on pushes to main
   (including merged pull requests), `release.yml` on `v*` tags, and it refuses tags whose commit is
   not on main. Never add triggers for other branches or for pull requests.

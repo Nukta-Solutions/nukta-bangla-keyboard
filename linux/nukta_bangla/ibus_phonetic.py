@@ -15,7 +15,7 @@ import gi
 gi.require_version("IBus", "1.0")
 from gi.repository import IBus  # noqa: E402
 
-from . import ibus_engine, updates  # noqa: E402
+from . import ibus_engine, updates, usage  # noqa: E402
 from .phonetic import Key, PhoneticComposer  # noqa: E402
 from .riti import RitiUnavailable  # noqa: E402
 from .settings import Settings, data_directory  # noqa: E402
@@ -88,6 +88,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         super().__init__()
         self._preedit = ""
         self._lookup_visible = False
+        self._latin_only = False
 
     # MARK: key handling
 
@@ -102,6 +103,10 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
             return False       # no riti: every key belongs to the application
         session.claim(self)
         composer = session.composer
+        if self._latin_only:
+            # A box that asks for English letters (a password, the shortcut code).
+            self._apply(composer.commit())
+            return False
 
         # Shortcuts go to the application; Ctrl+⌫ and Alt+⌫ (delete the whole word) are ours,
         # as ⌥⌫ is on macOS.
@@ -137,6 +142,9 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         }
         if keyval == IBus.KEY_BackSpace:
             return Key.backspace(whole_word=whole_word)
+        if keyval in (IBus.KEY_Delete, IBus.KEY_KP_Delete) and shift:
+            # Shift+Delete forgets a learned word picked in the list; Delete alone is the app's.
+            return Key.FORGET_WORD
         if keyval in (IBus.KEY_Tab, IBus.KEY_ISO_Left_Tab, IBus.KEY_KP_Tab):
             return Key.tab(backward=shift or keyval == IBus.KEY_ISO_Left_Tab)
         if keyval in special:
@@ -187,6 +195,9 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
     # MARK: focus and state
 
+    def do_set_content_type(self, purpose, hints):
+        self._latin_only = int(purpose) in ibus_engine.LATIN_PURPOSES
+
     def do_focus_in(self):
         session = PhoneticSession.shared()
         if session is None:
@@ -195,8 +206,11 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         session.claim(self)
         session.refresh_settings()
         session.composer.discard()
+        # The shortcuts and data dialog may have forgotten everything learned, or imported a file.
+        session.composer.reload_if_learned_elsewhere()
         self._clear()
         self.register_properties(self.layout_properties())
+        usage.pinger.focus_in("phonetic")
         updates.check_if_due()
 
     def do_focus_in_id(self, object_path, client):  # ibus 1.5.27+
@@ -210,7 +224,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         self._flush()
 
     def do_focus_out_id(self, object_path):  # ibus 1.5.27+
-        self._flush()
+        self.do_focus_out()
 
     def do_reset(self):
         session = PhoneticSession.shared()

@@ -2,7 +2,9 @@
 //! `linux/nukta_bangla/phonetic.py`). Pure logic, no Windows APIs: the TSF layer shows `Output`
 //! and `candidates`.
 //!
-//! Keep the three copies in step: a rule changed here is changed in Swift and Python too.
+//! Keep the three copies in step: a rule changed here is changed in Swift and Python too. The user's
+//! shortcuts are the first piece that isn't copied: their rules live once, in riti-bridge
+//! (`nukta_riti::shortcuts`), and each platform only places the shortcut in its list.
 
 pub mod pick_memory;
 pub mod riti;
@@ -11,6 +13,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use nukta_riti::learning::Learning;
+use nukta_riti::shortcuts::Shortcuts;
+use nukta_riti::typos;
 use pick_memory::PickMemory;
 use riti::{Riti, RitiSuggestion};
 
@@ -53,11 +58,22 @@ pub struct PhoneticOptions {
     pub english_word: bool,
     /// False: ":" types a colon. True: it types ঃ, as in Avro.
     pub colon_is_bisarga: bool,
+    /// Count which word follows which (for ranking by the previous word and next-word suggestions).
+    /// Turned off, neither: no pair is counted or suggests; those counted stay.
+    /// Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
+    pub word_pairs: bool,
 }
 
 impl Default for PhoneticOptions {
     fn default() -> Self {
-        PhoneticOptions { mode: TypingMode::PhoneticFirst, autocorrect: true, emoji: true, english_word: true, colon_is_bisarga: false }
+        PhoneticOptions {
+            mode: TypingMode::PhoneticFirst,
+            autocorrect: true,
+            emoji: true,
+            english_word: true,
+            colon_is_bisarga: false,
+            word_pairs: false,
+        }
     }
 }
 
@@ -76,6 +92,8 @@ pub enum Key {
     Down,
     Left,
     Right,
+    /// Shift+Delete: forget the selected word, if it is one the keyboard learned.
+    ForgetWord,
 }
 
 /// What one key does to the app's text.
@@ -133,14 +151,28 @@ pub struct PhoneticComposer {
     /// is the literal transliteration. riti's list contains it but doesn't say which entry it is.
     literal_riti: Option<Riti>,
     picks: PickMemory,
+    /// The user's shortcuts (`asw` → আসসালামু আলাইকুম), from the shared engine in riti-bridge.
+    shortcuts: Shortcuts,
+    /// New words and word pairs the keyboard learns (riti-bridge/src/learning.rs).
+    learning: Learning,
+    /// Learned words offered for what is typed, as they are in `candidates`.
+    completions: Vec<String>,
+    /// The word committed before the one being typed, when only a space came between them.
+    previous: Option<String>,
+    /// The word just committed: it becomes `previous` if a space follows.
+    just_committed: Option<String>,
     /// riti's file of learned picks as of our contexts' creation or our own last write to it.
     selection_stamp: Option<SystemTime>,
 
     /// The word when riti gives no list (phonetic-only mode, a lone punctuation mark).
     lonely: String,
     /// For each candidate, its index in riti's own list (the order differs after filtering and
-    /// moving the literal up).
-    riti_indices: Vec<usize>,
+    /// moving the literal up). None for the shortcut, which isn't riti's.
+    riti_indices: Vec<Option<usize>>,
+    /// Index in `candidates` of the user's shortcut for what was typed (always the first).
+    shortcut_index: Option<usize>,
+    /// The shortcut was selected when a punctuation mark that keeps the selection was typed.
+    keep_shortcut: bool,
     /// Index in `candidates` of the literal transliteration, if it is there.
     literal_index: Option<usize>,
     /// The literal transliteration of what was typed, from `literal_riti`.
@@ -163,9 +195,16 @@ impl PhoneticComposer {
             riti,
             literal_riti,
             picks: PickMemory::new(directory),
+            shortcuts: Shortcuts::new(directory),
+            learning: Learning::new(directory),
+            completions: Vec::new(),
+            previous: None,
+            just_committed: None,
             selection_stamp: selection_modified(directory),
             lonely: String::new(),
             riti_indices: Vec::new(),
+            shortcut_index: None,
+            keep_shortcut: false,
             literal_index: None,
             literal: String::new(),
             selection_moved: false,
@@ -216,6 +255,30 @@ impl PhoneticComposer {
     }
 
     pub fn handle(&mut self, key: Key) -> Output {
+        // Moving in the list (or Esc) while a word is typed stays within that word: the word before
+        // it is still the previous one (বই, ↓ to পড়ি: the pick belongs after বই).
+        let within_word = self.is_composing()
+            && match key {
+                Key::Up | Key::Down | Key::Tab { .. } | Key::Escape => true,
+                Key::Left | Key::Right => self.horizontal_navigation,
+                _ => false,
+            };
+        let out = self.handle_key(key);
+        // Only a space keeps the last word as the one before the next; any other key that isn't
+        // typing (Enter, arrows, Esc…) starts afresh, after the word it committed has been learned.
+        match key {
+            Key::Space => self.previous = self.just_committed.take(),
+            Key::Character(..) | Key::Backspace { .. } | Key::ForgetWord => {}
+            _ if within_word => {}
+            _ => {
+                self.previous = None;
+                self.just_committed = None;
+            }
+        }
+        out
+    }
+
+    fn handle_key(&mut self, key: Key) -> Output {
         match key {
             Key::Character(character, shift) => self.type_character(character, shift),
             Key::Backspace { whole_word } => self.backspace(whole_word),
@@ -236,8 +299,11 @@ impl PhoneticComposer {
                 if !self.is_composing() {
                     return Output::unhandled();
                 }
+                // The space goes in with the word, not to the app as a key: an app that takes the
+                // commit late (LibreOffice) would otherwise put the space inside the composition,
+                // where the word then replaces it.
                 let mut out = self.commit();
-                out.handled = false;
+                out.insert.push(' ');
                 out
             }
             Key::Tab { backward } => self.move_selection(if backward { -1 } else { 1 }),
@@ -248,6 +314,13 @@ impl PhoneticComposer {
                     return self.move_selection(if key == Key::Left { -1 } else { 1 });
                 }
                 self.commit_and_pass()
+            }
+            Key::ForgetWord => {
+                if !self.is_composing() {
+                    return Output::unhandled();
+                }
+                self.forget_selected();
+                Output::marked(self.marked())
             }
         }
     }
@@ -271,16 +344,27 @@ impl PhoneticComposer {
             return if self.is_composing() { Output::marked(self.marked()) } else { Output::default() };
         }
         let text = self.candidates[index].clone();
-        if self.options.mode == TypingMode::PhoneticFirst {
-            if let Some(literal_index) = self.literal_index {
-                if index == literal_index || pick_memory::trim(&text) == pick_memory::trim(&self.literal) {
-                    self.picks.forget(&self.auxiliary);
-                } else if !contains_emoji(&text) {
-                    self.picks.remember(&text, &self.auxiliary);
-                }
+        let is_shortcut = self.shortcut_index == Some(index);
+        let is_literal = !self.literal.is_empty()
+            && (self.literal_index == Some(index) || pick_memory::trim(&text) == pick_memory::trim(&self.literal));
+        let previous = self.previous.take();
+        // A shortcut is the user's own: nothing to remember or learn about it. A pick belongs to the
+        // word before it (none at the start of a line): পড়ি after বই, not after কাপড়.
+        if self.options.mode == TypingMode::PhoneticFirst && !is_shortcut && self.literal_index.is_some() {
+            if is_literal {
+                self.picks.forget(&self.auxiliary, previous.as_deref());
+            } else if !contains_emoji(&text) {
+                self.picks.remember(&text, &self.auxiliary, previous.as_deref());
             }
         }
-        let learning = (self.options.mode == TypingMode::Smart).then(|| self.riti_indices[index]);
+        let previous = previous.filter(|_| self.options.word_pairs);
+        if !is_shortcut {
+            self.learning.committed(&self.auxiliary, &text, is_literal, previous.as_deref());
+        }
+        // A word with punctuation after it ends a phrase: it is no one's previous word.
+        let word = pick_memory::trim(&text);
+        self.just_committed = (!is_shortcut && word == text).then(|| word.to_owned());
+        let learning = if self.options.mode == TypingMode::Smart { self.riti_indices[index] } else { None };
         self.end_word(learning);
         Output::insert(text)
     }
@@ -326,7 +410,8 @@ impl PhoneticComposer {
         if !keep_selection {
             self.selection_moved = false;
         }
-        let selection = if keep_selection { self.riti_indices[self.selected_index] } else { 0 };
+        self.keep_shortcut = keep_selection && self.shortcut_index == Some(self.selected_index);
+        let selection = if keep_selection { self.riti_indices[self.selected_index].unwrap_or(0) } else { 0 };
 
         // riti only reports what was typed with a list; this keeps it for a lonely answer too.
         self.auxiliary.push(character);
@@ -436,18 +521,20 @@ impl PhoneticComposer {
         }
 
         self.candidates = items.iter().map(|(t, _)| t.clone()).collect();
-        self.riti_indices = items.iter().map(|(_, i)| *i).collect();
+        self.riti_indices = items.iter().map(|(_, i)| Some(*i)).collect();
+        self.shortcut_index = None;
+        self.completions.clear();
         if self.candidates.is_empty() {
             self.selected_index = 0;
             return;
         }
-        let riti_default = self.riti_indices.iter().position(|&i| i == riti_selection).unwrap_or(0);
+        let riti_default = self.riti_indices.iter().position(|&i| i == Some(riti_selection)).unwrap_or(0);
 
         let mut selection = if kept_selection || self.options.mode != TypingMode::PhoneticFirst {
             riti_default
         } else if let Some(literal_index) = self.literal_index {
             let mut selection = literal_index;
-            if let Some(pick) = self.picks.pick(&self.auxiliary) {
+            if let Some(pick) = self.picks.pick(&self.auxiliary, self.previous.as_deref()) {
                 if let Some(picked) = self.candidates.iter().position(|c| pick_memory::trim(c) == pick) {
                     selection = picked;
                 }
@@ -465,11 +552,117 @@ impl PhoneticComposer {
             }
         }
         self.selected_index = selection;
+        self.add_completions();
+        self.add_corrections(kept_selection);
+        self.add_shortcut(kept_selection);
+    }
+
+    /// When what is typed spells no dictionary word, the words one slip of the fingers away
+    /// (`bnagla` → বাংলা) come after the learned completions; what Space commits doesn't change,
+    /// except that phonetic-first selects a correction picked here before.
+    fn add_corrections(&mut self, kept_selection: bool) {
+        if self.options.mode == TypingMode::PhoneticOnly {
+            return;
+        }
+        let found = typos::corrections(&self.auxiliary);
+        if found.is_empty() {
+            return;
+        }
+        let (before, after) = pick_memory::affixes(&self.candidates[0]);
+        let (before, after) = (before.to_owned(), after.to_owned());
+        let mut at = 1 + self.completions.len();
+        for word in found {
+            if self.candidates.iter().any(|c| pick_memory::trim(c) == word) {
+                continue;
+            }
+            let at_end = at.min(self.candidates.len());
+            self.candidates.insert(at_end, format!("{before}{word}{after}"));
+            self.riti_indices.insert(at_end, None);
+            if let Some(literal) = self.literal_index.filter(|&l| l >= at_end) {
+                self.literal_index = Some(literal + 1);
+            }
+            if self.selected_index >= at_end {
+                self.selected_index += 1;
+            }
+            at = at_end + 1;
+        }
+        let first = self.options.mode == TypingMode::PhoneticFirst;
+        if first && !kept_selection && Some(self.selected_index) == self.literal_index {
+            if let Some(pick) = self.picks.pick(&self.auxiliary, self.previous.as_deref()) {
+                if let Some(picked) = self.candidates.iter().position(|c| pick_memory::trim(c) == pick) {
+                    self.selected_index = picked;
+                }
+            }
+        }
+    }
+
+    /// Learned words that what is typed begins (`raf` → রাফসান) come second, after the word Space
+    /// would have committed anyway, which stays selected.
+    fn add_completions(&mut self) {
+        self.completions.clear();
+        let found = self.learning.completions(&self.auxiliary);
+        let (before, after) = pick_memory::affixes(&self.candidates[0]);
+        let (before, after) = (before.to_owned(), after.to_owned());
+        let mut at = 1;
+        for word in found {
+            let text = format!("{before}{word}{after}");
+            if self.candidates.iter().any(|c| pick_memory::trim(c) == word) {
+                continue;
+            }
+            self.candidates.insert(at, text.clone());
+            self.riti_indices.insert(at, None);
+            if let Some(literal) = self.literal_index.filter(|&l| l >= at) {
+                self.literal_index = Some(literal + 1);
+            }
+            if self.selected_index >= at {
+                self.selected_index += 1;
+            }
+            self.completions.push(text);
+            at += 1;
+        }
+    }
+
+    /// Shift+Delete: forgets the selected word if the keyboard learned it. Offered only because it
+    /// was learned (a completion), it leaves the list; typed as it transliterates, it stays there.
+    fn forget_selected(&mut self) {
+        let Some(text) = self.candidates.get(self.selected_index).cloned() else { return };
+        if !self.learning.forget(pick_memory::trim(&text)) {
+            return;
+        }
+        if let Some(position) = self.completions.iter().position(|c| *c == text) {
+            self.completions.remove(position);
+            let index = self.selected_index;
+            self.candidates.remove(index);
+            self.riti_indices.remove(index);
+            if let Some(literal) = self.literal_index.filter(|&l| l > index) {
+                self.literal_index = Some(literal - 1);
+            }
+            if let Some(shortcut) = self.shortcut_index.filter(|&s| s > index) {
+                self.shortcut_index = Some(shortcut - 1);
+            }
+            self.selected_index = self.literal_index.or(self.shortcut_index).unwrap_or(0).min(self.candidates.len().saturating_sub(1));
+        }
+    }
+
+    /// The user's shortcut for what was typed, if any, goes first and is selected; what was first
+    /// (in phonetic-first, the plain transliteration) is second. Punctuation typed around the code
+    /// stays around the text (`asw,` → আসসালামু আলাইকুম,).
+    fn add_shortcut(&mut self, kept_selection: bool) {
+        let Some(text) = self.shortcuts.text_for(pick_memory::trim(&self.auxiliary)) else { return };
+        let (before, after) = pick_memory::affixes(&self.candidates[0]);
+        self.candidates.insert(0, format!("{before}{text}{after}"));
+        self.riti_indices.insert(0, None);
+        self.literal_index = self.literal_index.map(|i| i + 1);
+        self.shortcut_index = Some(0);
+        // After the user moved to another word, punctuation keeps that word.
+        self.selected_index = if kept_selection && !self.keep_shortcut { self.selected_index + 1 } else { 0 };
     }
 
     fn clear_list(&mut self) {
         self.candidates.clear();
         self.riti_indices.clear();
+        self.shortcut_index = None;
+        self.completions.clear();
         self.literal_index = None;
         self.selected_index = 0;
     }
@@ -493,6 +686,7 @@ impl PhoneticComposer {
         self.auxiliary.clear();
         self.literal.clear();
         self.selection_moved = false;
+        self.keep_shortcut = false;
     }
 
     fn rebuild(&mut self) {

@@ -30,10 +30,27 @@ struct ClientWriter {
         "io.alacritty",
         "com.github.wez.wezterm",
     ]
+    /// Apps that, handed Enter right after we commit marked text, may do the Enter first: the new
+    /// line comes before the letter, and the marked letter stays too (ক, ⇧↩ after ম → "ক\nমম").
+    /// Here Enter with marked text only commits; the next Enter is the app's.
+    static let enterCommitsFirstBundleIDs: Set<String> = [
+        "net.whatsapp.WhatsApp",
+    ]
     /// Apps that can't report a cursor position, remembered for this login session.
     static var detectedMarkedModeBundleIDs: Set<String> = []
+    /// Microsoft Office lays Bangla out itself and draws a dotted circle (ে◌) for a sign on the
+    /// no-break space a waiting ি ে ৈ or a lone ্ shows on. There the sign is left out: the space
+    /// alone shows (underlined) until the letter comes, so the key still changes the screen.
+    static let officeBundleIDs: Set<String> = [
+        "com.microsoft.Word",
+        "com.microsoft.Powerpoint",
+        "com.microsoft.Excel",
+        "com.microsoft.Outlook",
+    ]
 
     private var bundleID: String?
+    /// The app is Microsoft Office (`officeBundleIDs`).
+    private var isOffice = false
     /// The app never supports rewriting (terminal, or no cursor position).
     private var alwaysMarked = false
     /// A read-back failed while rewriting during this activation: stop trusting this field.
@@ -55,6 +72,7 @@ struct ClientWriter {
         alwaysMarked = bundleID.map {
             Self.markedModeBundleIDs.contains($0) || Self.detectedMarkedModeBundleIDs.contains($0)
         } ?? false
+        isOffice = bundleID.map(Self.officeBundleIDs.contains) ?? false
         untrusted = false
         shown = ""
         karMarked = false
@@ -64,9 +82,25 @@ struct ClientWriter {
         log.notice("activate \(app, privacy: .public) alwaysMarked=\(marked)")
     }
 
+    /// Marked text is on screen in an app where Enter must not follow its commit straight away.
+    var enterMustOnlyCommit: Bool {
+        guard let bundleID, Self.enterCommitsFirstBundleIDs.contains(bundleID) else { return false }
+        return karMarked || (syllableMode == .marked && !shown.isEmpty)
+    }
+
     /// The syllable ended.
     mutating func reset() {
         shown = ""
+    }
+
+    /// The character just before the cursor, read from the app; nil when it has no cursor
+    /// position, a selection, or doesn't give its text.
+    func scalarBeforeCursor(_ client: Client) -> Unicode.Scalar? {
+        let selection = client.selectedRange()
+        guard selection.location != NSNotFound, selection.location > 0, selection.length == 0,
+              let text = client.attributedSubstring(from: NSRange(location: selection.location - 1, length: 1))?.string
+        else { return nil }
+        return text.unicodeScalars.last
     }
 
     /// The cursor may have moved (arrows, Enter, click, shortcut…).
@@ -80,9 +114,11 @@ struct ClientWriter {
         remember(deleting: 0, inserting: text)
     }
 
-    /// Returns nil on success.
+    /// Returns nil on success. `trailing` (a space after a finished syllable) goes into the
+    /// document in the same `insertText` as the syllable: an app that takes an insert late (as
+    /// some word processors do) would otherwise apply the syllable over a separate space.
     @discardableResult
-    mutating func apply(_ out: Output, to client: Client) -> Failure? {
+    mutating func apply(_ out: Output, to client: Client, trailing: String = "") -> Failure? {
         if let expected = pendingRewriteCheck {
             pendingRewriteCheck = nil
             let location = client.selectedRange().location
@@ -101,7 +137,7 @@ struct ClientWriter {
         }
         switch syllableMode {
         case .marked:
-            applyMarked(out, to: client)
+            applyMarked(out, to: client, trailing: trailing)
             return nil
         case .direct:
             // The waiting kar, from its no-break space on, may yet be rewritten (j c c → কে, or
@@ -109,12 +145,12 @@ struct ClientWriter {
             // only what comes before it goes into the document.
             let scalars = out.visible.unicodeScalars
             guard out.provisional, let space = scalars.firstIndex(of: "\u{00A0}") else {
-                return applyDirect(out, to: client)
+                return applyDirect(out, to: client, trailing: trailing)
             }
             let base = Output(committed: out.committed, display: out.display,
                               visible: String(scalars[..<space]))
             if let failure = applyDirect(base, to: client) { return failure }
-            let kar = String(scalars[space...])
+            let kar = onScreen(String(scalars[space...]))
             client.setMarkedText(kar, selectionRange: NSRange(location: kar.utf16.count, length: 0),
                                  replacementRange: NSRange(location: NSNotFound, length: 0))
             karMarked = true
@@ -153,15 +189,16 @@ struct ClientWriter {
         return .direct
     }
 
-    private mutating func applyDirect(_ out: Output, to client: Client) -> Failure? {
+    private mutating func applyDirect(_ out: Output, to client: Client, trailing: String = "") -> Failure? {
         let edit = TextDiff.edit(from: shown, to: out.committed + out.visible)
         let notFound = NSRange(location: NSNotFound, length: 0)
 
         if edit.deleted.isEmpty {
-            if !edit.inserted.isEmpty {
-                client.insertText(edit.inserted, replacementRange: notFound)
+            let text = edit.inserted + trailing
+            if !text.isEmpty {
+                client.insertText(text, replacementRange: notFound)
             }
-            remember(deleting: 0, inserting: edit.inserted)
+            remember(deleting: 0, inserting: text)
             shown = TextDiff.remainder(of: shown + edit.inserted, after: out.committed)
             return nil
         }
@@ -182,29 +219,53 @@ struct ClientWriter {
         guard actual == edit.deleted else {
             return fail(.textChanged, "read-back mismatch")
         }
-        client.insertText(edit.inserted, replacementRange: range)
-        pendingRewriteCheck = range.location + edit.inserted.utf16.count
-        remember(deleting: edit.deleted.unicodeScalars.count, inserting: edit.inserted)
+        let text = edit.inserted + trailing
+        client.insertText(text, replacementRange: range)
+        pendingRewriteCheck = range.location + text.utf16.count
+        remember(deleting: edit.deleted.unicodeScalars.count, inserting: text)
         let doc = TextDiff.dropLast(edit.deleted.unicodeScalars.count, of: shown) + edit.inserted
         shown = TextDiff.remainder(of: doc, after: out.committed)
         return nil
     }
 
-    private mutating func applyMarked(_ out: Output, to client: Client) {
+    private mutating func applyMarked(_ out: Output, to client: Client, trailing: String = "") {
         let notFound = NSRange(location: NSNotFound, length: 0)
-        if !out.committed.isEmpty {
-            client.insertText(out.committed, replacementRange: notFound)
-            remember(deleting: 0, inserting: out.committed)
+        // `trailing` only comes with a commit, which leaves nothing marked after it.
+        let text = out.committed + trailing
+        if !text.isEmpty {
+            client.insertText(text, replacementRange: notFound)
+            remember(deleting: 0, inserting: text)
         }
         // `visible`, not `display`: a waiting kar would sit beside the previous letter.
         if !out.visible.isEmpty || (out.committed.isEmpty && !shown.isEmpty) {
+            let marked = onScreen(out.visible)
             client.setMarkedText(
-                out.visible,
-                selectionRange: NSRange(location: out.visible.utf16.count, length: 0),
+                marked,
+                selectionRange: NSRange(location: marked.utf16.count, length: 0),
                 replacementRange: notFound
             )
         }
         shown = out.visible
+    }
+
+    /// Marked text as this app should show it: in Office, without the signs that sit on a
+    /// no-break space (see `officeBundleIDs`); `\u{00A0}ে` shows as `\u{00A0}`, `\u{00A0}েক্`
+    /// as `\u{00A0}ক্`.
+    private func onScreen(_ text: String) -> String {
+        guard isOffice else { return text }
+        var result = String.UnicodeScalarView()
+        var afterSpace = false
+        for scalar in text.unicodeScalars {
+            if afterSpace, Self.isBanglaSign(scalar) { continue }
+            afterSpace = scalar == "\u{00A0}"
+            result.append(scalar)
+        }
+        return String(result)
+    }
+
+    /// A Bangla sign drawn on the letter before it: ঁ ং ঃ, a kar, ্, ৗ.
+    private static func isBanglaSign(_ scalar: Unicode.Scalar) -> Bool {
+        (0x0981...0x0983).contains(scalar.value) || (0x09BC...0x09D7).contains(scalar.value)
     }
 
     /// Rewriting failed mid-syllable: from now on this field gets marked text.

@@ -1,10 +1,10 @@
 import Cocoa
 
 /// The update dialog (windows/design/update-preview.html): what's new in a release, and ডাউনলোড,
-/// পরে or এই সংস্করণ বাদ দিন.
+/// পরে or এই ভার্সন বাদ দিন.
 ///
 /// The daily check opens it as a panel that doesn't take the keyboard, so typing in the app
-/// underneath goes on; "এখনই খুঁজুন" opens it as an ordinary window. Its buttons wait a second
+/// underneath goes on; "এখনই দেখুন" opens it as an ordinary window. Its buttons wait a second
 /// before they answer, and Return and Space press none of them; Esc is "পরে".
 final class UpdateWindow: NSObject, NSWindowDelegate {
     static let shared = UpdateWindow()
@@ -59,7 +59,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
 
         // The head: logo, and from which version to which.
         let icon = Logo(width: 62)
-        let title = Self.label("নতুন সংস্করণ এসেছে", Fonts.ui(19, weight: .bold), Self.ink)
+        let title = Self.label("নতুন ভার্সন এসেছে", Fonts.ui(19, weight: .bold), Self.ink)
         let versions = NSMutableAttributedString(
             string: "আপনার: \(Updates.banglaDigits(Updates.current))  →  ",
             attributes: [.font: Fonts.ui(13), .foregroundColor: Self.dim])
@@ -147,11 +147,11 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
         return card
     }
 
-    /// এই সংস্করণ বাদ দিন on the left; পরে and ডাউনলোড on the right. None is the default button.
+    /// এই ভার্সন বাদ দিন on the left; পরে and ডাউনলোড on the right. None is the default button.
     private func buttonRow() -> NSView {
         let skip = NSButton(title: "", target: self, action: #selector(skipVersion(_:)))
         skip.isBordered = false
-        skip.attributedTitle = NSAttributedString(string: "এই সংস্করণ বাদ দিন", attributes: [
+        skip.attributedTitle = NSAttributedString(string: "এই ভার্সন বাদ দিন", attributes: [
             .font: Fonts.ui(13), .foregroundColor: Self.dim,
         ])
         let later = DialogButton(title: "পরে", brand: false, target: self, action: #selector(later(_:)))

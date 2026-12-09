@@ -37,6 +37,19 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(updates.bangla_digits("1.0.3"), "১.০.৩")
 
 
+class FeedbackTests(unittest.TestCase):
+    def test_the_feedback_link_carries_only_the_version_and_the_system(self):
+        self.assertEqual(updates.feedback_url(),
+                         "https://www.nuktasolutions.com/nukta-bangla-keyboard/feedback"
+                         f"?v={updates.current()}&os=linux")
+
+
+class PrivacyTests(unittest.TestCase):
+    def test_the_privacy_link_is_the_keyboards_privacy_page(self):
+        self.assertEqual(updates.privacy_url(),
+                         "https://www.nuktasolutions.com/nukta-bangla-keyboard/privacy")
+
+
 class ReleaseTests(unittest.TestCase):
     def test_reads_a_github_release(self):
         body = ("Intro paragraph.\r\n\r\n- ফোনেটিক সাজেশন আরও দ্রুত\r\n* বিজয়ে যুক্তাক্ষর ঠিক\r\n"
@@ -165,6 +178,16 @@ class SettingTests(unittest.TestCase):
                 saved = json.load(handle)
             self.assertEqual(saved["typingMode"], "smart")
             self.assertEqual(saved["someFutureKey"], 7)
+
+
+    def test_usage_data_is_sent_until_turned_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "settings.json")
+            settings = Settings(path)
+            self.assertTrue(settings.send_usage_stats)
+            settings.set_send_usage_stats(False)
+            self.assertFalse(Settings(path).send_usage_stats)
+            self.assertTrue(Settings(path).auto_update_check)     # the other switch untouched
 
 
 if __name__ == "__main__":

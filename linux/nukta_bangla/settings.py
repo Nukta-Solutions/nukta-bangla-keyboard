@@ -5,9 +5,8 @@
 
 The keys are the ones the macOS build stores, with the same names and values, so one description of
 the settings covers both platforms (linux/README.md lists them). The file is read when the engine
-starts and re-read whenever it changes, so an edit takes effect on the next focus change — there is
-no settings window on Linux. The one key the engine writes itself is ``autoUpdateCheck``, switched
-from the layout menu.
+starts and re-read whenever it changes, so a change takes effect on the next focus change. The
+settings window (settings_window.py) writes it; it can still be edited by hand.
 
 What riti and the pick memory learn lives in ``~/.local/share/nukta-bangla``.
 """
@@ -23,8 +22,9 @@ DEFAULTS = {
     "emoji": True,
     "englishWord": True,
     "colonIsBisarga": False,
-    "popupDirection": "vertical",       # vertical | horizontal (the suggestion list)
+    "popupDirection": "horizontal",     # horizontal | vertical (the suggestion list)
     "autoUpdateCheck": True,            # look for a new version once a day (updates.py)
+    "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: the daily usage ping (usage.py)
 }
 
 _MODES = ("phoneticFirst", "smart", "phoneticOnly")
@@ -110,9 +110,40 @@ class Settings:
         return self._flag("autoUpdateCheck")
 
     def set_auto_update_check(self, on):
-        """Writes the one key the engine changes itself. The rest of the file, keys this version
+        """Writes a key the engine changes itself. The rest of the file, keys this version
         doesn't know included, is kept as it is."""
         self._write("autoUpdateCheck", bool(on))
+
+    @property
+    def send_usage_stats(self):
+        """ব্যবহারের ডাটা পাঠান (usage.py). On unless turned off; while off, no ping is sent."""
+        return self._flag("sendUsageStats")
+
+    def set_send_usage_stats(self, on):
+        """Written from the settings window, keeping the rest of the file."""
+        self._write("sendUsageStats", bool(on))
+
+    # MARK: Changing them (the settings window)
+
+    def set_typing_mode(self, mode):
+        if mode in _MODES:
+            self._write("typingMode", mode)
+
+    def set_autocorrect(self, on):
+        self._write("autocorrect", bool(on))
+
+    def set_emoji(self, on):
+        self._write("emoji", bool(on))
+
+    def set_english_word(self, on):
+        self._write("englishWord", bool(on))
+
+    def set_colon_is_bisarga(self, on):
+        self._write("colonIsBisarga", bool(on))
+
+    def set_popup_direction(self, direction):
+        if direction in _DIRECTIONS:
+            self._write("popupDirection", direction)
 
     def phonetic_options(self):
         """These settings as the composer's options."""

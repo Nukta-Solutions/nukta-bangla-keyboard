@@ -57,7 +57,7 @@ enum Settings {
     }
 
     static var popupDirection: PopupDirection {
-        get { value("popupDirection", default: .vertical) }
+        get { value("popupDirection", default: .horizontal) }
         set { set("popupDirection", newValue.rawValue) }
     }
 
@@ -65,6 +65,13 @@ enum Settings {
     static var autoUpdateCheck: Bool {
         get { bool("autoUpdateCheck") }
         set { set("autoUpdateCheck", newValue) }
+    }
+
+    /// ব্যবহারের ডাটা পাঠান: the anonymous daily usage ping (UsageStats). On unless turned off; off,
+    /// nothing is sent.
+    static var sendUsageStats: Bool {
+        get { bool("sendUsageStats") }
+        set { set("sendUsageStats", newValue) }
     }
 
     static var phoneticOptions: PhoneticOptions {
@@ -90,6 +97,15 @@ enum Settings {
               defaults.persistentDomain(forName: current) == nil,
               let saved = defaults.persistentDomain(forName: old) else { return }
         defaults.setPersistentDomain(saved, forName: current)
+    }
+
+    /// An older version's settings are here (read before this start writes any): the install is
+    /// an update, not a new one. The usage keys don't count; they belong to this version.
+    static var hasEarlierSettings: Bool {
+        guard let id = Bundle.main.bundleIdentifier, let domain = defaults.persistentDomain(forName: id) else {
+            return false
+        }
+        return domain.keys.contains { !$0.hasPrefix("usage") }
     }
 
     /// Saves the layout once, on the first start: ফোনেটিক for a new user. Saved, it never changes

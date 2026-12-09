@@ -282,7 +282,8 @@ final class EngineTests: XCTestCase {
         let e = Engine()
         XCTAssertEqual(e.process(character: "d")?.display, "\u{09BF}")
         XCTAssertEqual(e.process(character: "j")?.display, "কি")
-        XCTAssertEqual(e.process(character: "g")?.display, "ক্\u{09BF}")
+        // The ্ waits for its consonant; ি can't follow it, so the syllable reads কি meanwhile.
+        XCTAssertEqual(e.process(character: "g")?.display, "কি")
         XCTAssertEqual(e.process(character: "k")?.display, "ক্তি")
         let next = e.process(character: "h")!
         XCTAssertEqual(next.committed, "ক্তি")
@@ -327,9 +328,116 @@ final class EngineTests: XCTestCase {
         out = e.backspace()!
         XCTAssertEqual(out.visible, "")
         XCTAssertFalse(out.provisional)
-        // A ্ with nothing to sit on still waits for the next key.
+        // A ্ with nothing to sit on shows on a no-break space, like a ি ে ৈ typed first (it used to
+        // wait, until users got "gআমার": testLoneHasantaShowsAfterAFinishedConsonant).
         e = Engine()
-        XCTAssertEqual(e.process(character: "g")?.visible, "")
+        XCTAssertEqual(e.process(character: "g")?.visible, "\u{00A0}\u{09CD}")
+    }
+
+    /// The ্ after a consonant is on screen at once (m g → ম্), so it is clear the next consonant
+    /// joins it. What is typed doesn't change.
+    func testHasantaShowsAtOnce() {
+        func visibleAfter(_ keys: String) -> Output? {
+            let e = Engine()
+            var last: Output?
+            for ch in keys { last = e.process(character: ch) }
+            return last
+        }
+        for (keys, shown) in [("mg", "ম্"), ("mgr", "ম্প"), ("jAg", "র্ক্"), ("mgZ", "ম্য")] {
+            XCTAssertEqual(visibleAfter(keys)?.visible, shown, keys)
+            XCTAssertEqual(visibleAfter(keys)?.provisional, false, keys)
+        }
+        // g g: the visible hasanta, finished by the next key.
+        var e = Engine()
+        _ = e.process(character: "m")
+        _ = e.process(character: "g")
+        var out = e.process(character: "g")!
+        XCTAssertEqual(out.committed, "")
+        XCTAssertEqual(out.visible, "ম্\u{200C}")
+        out = e.process(character: "r")!
+        XCTAssertEqual(out.committed, "ম্\u{200C}")
+        XCTAssertEqual(out.visible, "প")
+        // g pressed twice by mistake, then backspace: the ম comes back, and g makes ম্ again (ম্প).
+        e = Engine()
+        for ch in "mgg" { _ = e.process(character: ch) }
+        XCTAssertEqual(e.backspace()?.visible, "ম")
+        XCTAssertEqual(e.process(character: "g")?.visible, "ম্")
+        XCTAssertEqual(e.process(character: "r")?.visible, "ম্প")
+        // What is typed after g g is what it always was.
+        for (keys, typed) in [("mggr", "ম্\u{200C}প"), ("mggf", "ম্\u{200C}া"), ("mggA", "ম্\u{200C}র্"),
+                              ("mggQ", "ম্\u{200C}ং"), ("mggc", "ম্\u{200C}ে"), ("mgg", "ম্\u{200C}")] {
+            XCTAssertEqual(type(keys), typed, keys)
+            XCTAssertEqual(typeWithEdits(keys).doc, typed, keys)
+        }
+        // g + kar still makes a full vowel: ক্ on screen, then কই.
+        e = Engine()
+        _ = e.process(character: "j")
+        XCTAssertEqual(e.process(character: "g")?.visible, "ক্")
+        out = e.process(character: "d")!
+        XCTAssertEqual(out.committed, "কই")
+        XCTAssertEqual(out.visible, "")
+        // Backspace takes the ্ off again.
+        e = Engine()
+        _ = e.process(character: "m")
+        _ = e.process(character: "g")
+        XCTAssertEqual(e.backspace()?.visible, "ম")
+        // A ি ে ৈ typed ahead stays apart, ahead of the ক্ (ক্ে would show broken), as marked
+        // text, until the consonant that finishes the cluster: রক্তে.
+        for (keys, shown) in [("cjg", "\u{00A0}\u{09C7}ক্"), ("djg", "\u{00A0}\u{09BF}ক্")] {
+            XCTAssertEqual(visibleAfter(keys)?.visible, shown, keys)
+            XCTAssertEqual(visibleAfter(keys)?.provisional, true, keys)
+        }
+        XCTAssertEqual(visibleAfter("cjgk")?.visible, "ক্তে")
+        XCTAssertEqual(visibleAfter("cjgk")?.provisional, false)
+        for keys in ["vcjgk", "mgr", "jgd", "mgZ"] {
+            XCTAssertEqual(typeWithEdits(keys).doc, type(keys), keys)
+            XCTAssertFalse(typeWithEdits(keys).doc.contains("\u{00A0}"), keys)
+        }
+        XCTAssertEqual(type("vcjgk"), "রক্তে")
+        // A lone ্ (nothing to sit on) shows on a no-break space: a key that changes nothing on
+        // screen is one some apps type themselves (users got "gআমার").
+        XCTAssertEqual(visibleAfter("g")?.visible, "\u{00A0}\u{09CD}")
+    }
+
+    /// A ্ typed after a finished letter shows on it at once when the letter is a consonant (ম, then
+    /// g → ম্); after anything else (a space, a kar) it waits, so g f → আ shows no ্ first.
+    func testLoneHasantaShowsAfterAFinishedConsonant() {
+        func after(_ before: Unicode.Scalar?, _ keys: String) -> [(String, String)] {
+            let e = Engine()
+            return keys.map { c in
+                e.textBefore = before
+                let out = e.process(character: c)!
+                return (out.committed, out.visible)
+            }
+        }
+        var steps = after("ম", "gr")
+        XCTAssertEqual(steps[0].1, "্")
+        XCTAssertEqual(steps[1].0, "্")
+        XCTAssertEqual(steps[1].1, "প")
+        steps = after("ম", "gd")
+        XCTAssertEqual(steps[1].0, "ই")
+        XCTAssertEqual(after("\u{09DF}", "g")[0].1, "্")
+        for before: Unicode.Scalar? in [" ", "া", "্", nil] {
+            XCTAssertEqual(after(before, "g")[0].1, "\u{00A0}\u{09CD}", "\(String(describing: before))")
+        }
+        // What this key itself finished counts: কা then g shows ্ on its own.
+        let e = Engine()
+        _ = e.process(character: "j")
+        _ = e.process(character: "f")
+        e.textBefore = "ম"
+        let out = e.process(character: "g")!
+        XCTAssertEqual(out.committed, "কা")
+        XCTAssertEqual(out.visible, "\u{00A0}\u{09CD}")
+    }
+
+    /// A ্ pressed by mistake before a kar or ং ঃ ঁ is left out instead of typing a broken letter
+    /// (ক্েং with a dotted circle). Where ্ can stand (ক্, ক্ত) nothing changes.
+    func testStrayHasantaIsLeftOut() {
+        for (keys, text) in [("cjgQ", "কেং"), ("jgAf", "র্কা"), ("jgQ", "কং"), ("jcgQ", "কেং"), ("jgAc", "র্কে"),
+                             ("cjg", "কে"), ("djg", "কি"), ("jg", "ক্"), ("cjgk", "ক্তে"), ("jgAk", "র্ক্ত"),
+                             ("jgd", "কই"), ("jgg", "ক্\u{200C}")] {
+            XCTAssertEqual(type(keys), text, keys)
+        }
     }
 
     /// What follows a ি ে ৈ typed ahead, before its consonant, shows too: c f → ো, c Q → েং.
@@ -467,7 +575,7 @@ final class EngineTests: XCTestCase {
             "dj", "jd", "cj", "jc", "Cj",
             "dhuW", "hduW",  // বিজয়
             "hfQVfclM", "hfQVflcM",  // বাংলাদেশ
-            "gd", "gx", "jgd",
+            "gd", "gx",
             "cnf&", "jVcu", "mbc",
             "crX&Yfcbf",  // পৌঁছানো
             "gfmfv ncfbfv hfQVf",
@@ -487,6 +595,17 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(typeWithEdits("mA").rewrites, 1)
         XCTAssertEqual(typeWithEdits("mA").doc, "র্ম")
         XCTAssertEqual(typeWithEdits("djgk").doc, "ক্তি")
+    }
+
+    /// The ্ after a consonant is on screen at once (j g → ক্), so a d that makes it ই takes the ্
+    /// back with one rewrite: j g d → কই, h g d → বই. By design since 2026-11-25 (m g → ম্); the
+    /// final text is the same, and an editor that ignores rewrites is detected and switched to
+    /// marked text.
+    func testConsonantThenIRewritesOnce() {
+        for (keys, word) in [("jgd", "কই"), ("hgd", "বই"), ("mgd", "মই")] {
+            XCTAssertEqual(typeWithEdits(keys).rewrites, 1, keys)
+            XCTAssertEqual(typeWithEdits(keys).doc, word, keys)
+        }
     }
 
     /// অ is on screen as soon as Shift+F is typed, so f turns it into আ with one rewrite

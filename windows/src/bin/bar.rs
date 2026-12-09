@@ -27,7 +27,7 @@
 //!
 //! ```text
 //! NuktaBangla.exe            start (or, if running, show the bar)
-//! NuktaBangla.exe --startup  start with the splash screen (Windows starting, from the Run key)
+//! NuktaBangla.exe --startup  start in English with the splash screen (Windows starting, from the Run key)
 //! NuktaBangla.exe --quit     close the running copy (the uninstaller does this)
 //! ```
 
@@ -40,16 +40,18 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    nukta_bangla::crash::install("bar");
     std::process::exit(app::main());
 }
 
 #[cfg(windows)]
 mod app {
     use std::cell::RefCell;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use nukta_bangla::gfx::{wide, Align, Color, Canvas, Gfx, Icon, Rect, Style};
     use nukta_bangla::settings::{Layout, Settings};
-    use nukta_bangla::{sound, update, win};
+    use nukta_bangla::{sound, update, usage, win};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
@@ -300,7 +302,12 @@ mod app {
             return 1;
         };
 
-        let settings = Settings::new(&win::prepare_data_directory());
+        let mut settings = Settings::new(&win::prepare_data_directory());
+        // Every Windows start is in English (the black EN icon), whatever was on at shutdown. The
+        // layout is kept, so F12 turns on the one the user picked. Silent: no beep at login.
+        if startup && !settings.english() {
+            settings.set_english(true);
+        }
         let app = App {
             window,
             gfx,
@@ -453,6 +460,7 @@ mod app {
             // After the first minute: hourly.
             SetTimer(Some(window), UPDATE_TIMER, 60 * 60 * 1000, None);
         }
+        usage_tick();
         if !on || checking {
             return;
         }
@@ -472,6 +480,29 @@ mod app {
             unsafe {
                 let _ = PostMessageW(Some(HWND(target as *mut _)), WM_UPDATE_CHECKED, WPARAM(0), LPARAM(0));
             }
+        });
+    }
+
+    /// The usage statistics' install signal (until it reaches the server), daily ping and waiting
+    /// crash reports, on the update checks' timer but not their setting: they follow ব্যবহারের
+    /// ডাটা পাঠান alone.
+    fn usage_tick() {
+        static SENDING: AtomicBool = AtomicBool::new(false);
+        let Some((on, layout)) = with_app(|app| (app.settings.send_usage_stats(), app.settings.layout())) else { return };
+        let directory = win::data_directory();
+        if !on {
+            // Crash reports written while it was on go unsent.
+            std::thread::spawn(move || nukta_bangla::crash::flush_pending(&directory, false));
+            return;
+        }
+        if SENDING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        std::thread::spawn(move || {
+            nukta_bangla::crash::flush_pending(&directory, true);
+            usage::install_if_due(&directory);
+            usage::ping_if_due(&directory, layout, update::now());
+            SENDING.store(false, Ordering::Release);
         });
     }
 

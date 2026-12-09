@@ -5,7 +5,7 @@
 #   2. macos    scripts/package.sh exactly as on a Mac: Developer ID signed, notarized, stapled.
 #               Skipped while the Apple secrets aren't set: then scripts/release-mac.sh, run on a Mac
 #               with the certificates, adds the .dmg and publishes the draft.
-#   3. linux    riti, tests, linux/package.sh
+#   3. linux    riti, tests, linux/package.sh and package-deb.sh
 #   4. windows  windows/build.ps1: tests, both DLLs, the Inno Setup installer
 #   5. publish  only once all three assets are up: publish the release, update the tap's cask;
 #               otherwise the release stays a draft
@@ -206,6 +206,16 @@ jobs:
         run: |
           cp "build/nukta-bangla-$VERSION-linux.sh" "$RUNNER_TEMP/nukta-bangla-linux.sh"
           gh release upload "$TAG" "$RUNNER_TEMP/nukta-bangla-linux.sh" --repo "$GITHUB_REPOSITORY" --clobber
+
+      # The same files as a package for Debian and Ubuntu (apt install ./nukta-bangla-linux.deb).
+      # An extra download: the app's update check and the publish step still use the .sh.
+      - name: Package .deb
+        run: linux/package-deb.sh
+
+      - name: Upload nukta-bangla-linux.deb
+        run: |
+          cp "build/nukta-bangla-$VERSION-linux.deb" "$RUNNER_TEMP/nukta-bangla-linux.deb"
+          gh release upload "$TAG" "$RUNNER_TEMP/nukta-bangla-linux.deb" --repo "$GITHUB_REPOSITORY" --clobber
 
   windows:
     needs: prepare

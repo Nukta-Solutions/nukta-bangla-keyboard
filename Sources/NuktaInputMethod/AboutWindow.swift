@@ -8,7 +8,7 @@ final class AboutWindow: NSObject {
 
     private var window: NSWindow?
     private static let width: CGFloat = 400
-    /// "এখনই খুঁজুন" and what it last found.
+    /// "এখনই দেখুন" and what it last found.
     private var checkButton: DialogButton?
     private var status: NSTextField?
 
@@ -30,7 +30,7 @@ final class AboutWindow: NSObject {
 
         let logo = Logo(width: 92)
         let title = Theme.label("নুকতা বাংলা", Fonts.ui(24, weight: .bold), Theme.ink)
-        let version = Theme.label("সংস্করণ \(Updates.banglaDigits(Updates.current))", Fonts.ui(13), Theme.dim)
+        let version = Theme.label("ভার্সন \(Updates.banglaDigits(Updates.current))", Fonts.ui(13), Theme.dim)
         let tagline = Theme.wrapping("বিজয় লেআউট আর ফোনেটিক টাইপিং, ইউনিকোডে। সব অ্যাপে, একই নিয়মে।",
                                      Fonts.ui(14), Theme.ink, width: 300, alignment: .center)
         let chips = NSStackView(views: ["Windows", "macOS", "Linux"].map(Theme.pill))
@@ -66,12 +66,12 @@ final class AboutWindow: NSObject {
         return window
     }
 
-    /// আপডেট: "এখনই খুঁজুন" right here (the daily check's switch stays in সেটিংস).
+    /// আপডেট: "এখনই দেখুন" right here (the daily check's switch stays in সেটিংস).
     private func updateCard(width: CGFloat) -> NSView {
         let inner = width - 28
-        let button = DialogButton(title: "এখনই খুঁজুন", brand: false, target: self, action: #selector(checkNow(_:)))
+        let button = DialogButton(title: "এখনই দেখুন", brand: false, target: self, action: #selector(checkNow(_:)))
         let buttonWidth = button.constraints.first { $0.firstAttribute == .width }?.constant ?? 100
-        let status = Theme.wrapping("এখন আছে সংস্করণ \(Updates.banglaDigits(Updates.current))", Fonts.ui(12.5),
+        let status = Theme.wrapping("এখন ভার্সন \(Updates.banglaDigits(Updates.current))", Fonts.ui(12.5),
                                     Theme.dim, width: inner - buttonWidth - 16)
         checkButton = button
         self.status = status
@@ -82,27 +82,27 @@ final class AboutWindow: NSObject {
         return Card(stack, width: width, padding: NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14))
     }
 
-    /// "এখনই খুঁজুন": asks GitHub now. A new version opens the update dialog, even one skipped
+    /// "এখনই দেখুন": asks GitHub now. A new version opens the update dialog, even one skipped
     /// before: the user asked.
     @objc private func checkNow(_ sender: Any?) {
         checkButton?.isEnabled = false
-        show("খোঁজা হচ্ছে…", Theme.dim)
+        show("দেখা হচ্ছে…", Theme.dim)
         Updates.shared.checkNow { [weak self] result in
             guard let self else { return }
             self.checkButton?.isEnabled = true
             switch result {
             case .found(let release):
-                self.show("নতুন সংস্করণ পাওয়া গেছে।", Theme.orange)
+                self.show("নতুন ভার্সন এসেছে।", Theme.orange)
                 UpdateWindow.shared.show(release, activate: true)
             case .latest:
-                self.show("আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।", Theme.ink)
+                self.show("এটাই নতুন ভার্সন।", Theme.ink)
             case .failed:
-                self.show("খোঁজা গেল না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।", Theme.dim)
+                self.show("দেখা গেল না। ইন্টারনেট চালু করে আবার চেষ্টা করুন।", Theme.dim)
             }
         }
     }
 
-    /// The status beside "এখনই খুঁজুন"; the window follows its height, its top staying put.
+    /// The status beside "এখনই দেখুন"; the window follows its height, its top staying put.
     private func show(_ text: String, _ color: NSColor) {
         guard let status, let window, let content = window.contentView else { return }
         status.stringValue = text

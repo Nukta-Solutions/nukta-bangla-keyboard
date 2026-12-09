@@ -1,4 +1,5 @@
 import Foundation
+import NuktaUsage
 
 /// Update checks: the counterpart of `windows/src/update.rs` and `linux/nukta_bangla/updates.py`,
 /// with the same rules.
@@ -10,7 +11,7 @@ import Foundation
 /// - Switching to the keyboard asks GitHub at most once a day, while `Settings.autoUpdateCheck` is
 ///   on. The dialog then waits a day before asking again ("পরে"), and a skipped version is never
 ///   offered again ("বাদ দিন").
-/// - Settings' "এখনই খুঁজুন" asks straight away and always answers.
+/// - Settings' "এখনই দেখুন" asks straight away and always answers.
 final class Updates {
     static let shared = Updates()
 
@@ -54,6 +55,12 @@ final class Updates {
     /// The user switched to the keyboard: asks GitHub if a day has passed since it last answered, or
     /// else shows what an earlier check found. Nothing at all while update checks are off.
     func checkIfDue() {
+        // The day's usage ping rides on this, but keeps its own clock and its own switch; the
+        // install signal goes first if it hasn't reached the server yet.
+        UsageStats.shared.installIfDue(enabled: Settings.sendUsageStats, version: Self.current,
+                                       earlier: { Settings.hasEarlierSettings })
+        UsageStats.shared.pingIfDue(enabled: Settings.sendUsageStats, layout: Settings.layout.rawValue,
+                                    version: Self.current)
         guard Settings.autoUpdateCheck, !checking else { return }
         let now = Date()
         if let last = lastCheck, last <= now, now.timeIntervalSince(last) < Self.day {
@@ -67,7 +74,7 @@ final class Updates {
         }
     }
 
-    /// "এখনই খুঁজুন": asks GitHub now, whatever the daily check last did.
+    /// "এখনই দেখুন": asks GitHub now, whatever the daily check last did.
     func checkNow(_ done: @escaping (CheckResult) -> Void) {
         fetch { [weak self] release in
             guard let self, let release else { return done(.failed) }

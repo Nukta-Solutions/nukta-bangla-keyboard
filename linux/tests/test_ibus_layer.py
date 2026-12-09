@@ -58,6 +58,16 @@ class IBusLayerTests(unittest.TestCase):
         self.assertEqual(e.preedit, "")
         self.assertFalse(e.preedit_visible)
 
+    def test_typing_writes_nothing_for_the_usage_ping(self):
+        from nukta_bangla import usage
+        path = usage.pinger._path
+        if os.path.exists(path):
+            os.remove(path)
+        self.engine.do_focus_in()
+        self.type_keys("hfQVf")
+        self.engine.do_focus_out()
+        self.assertFalse(os.path.exists(path))      # keys are not counted, nor anything else
+
     def test_word_commits_syllable_by_syllable(self):
         e = self.type_keys("hfQVf")
         e.do_focus_out()
@@ -68,13 +78,18 @@ class IBusLayerTests(unittest.TestCase):
         e.do_focus_out()
         self.assertEqual(e.committed, "ঊর্ধ্ব")
 
-    def test_space_is_passed_to_the_application(self):
+    def test_space_goes_in_with_the_syllable(self):
         e = self.engine
         self.type_keys("gfmd")
         handled = e.do_process_key_event(IBus.KEY_space, 57, 0)
-        self.assertFalse(handled)                  # the application types the space itself
-        self.assertEqual(e.committed, "আমি")
+        self.assertTrue(handled)                   # not left to the application: see _flush
+        self.assertEqual(e.committed, "আমি ")
         self.assertEqual(e.preedit, "")
+
+    def test_space_between_words_is_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(IBus.KEY_space, 57, 0))
+        self.assertEqual(e.committed, "")
 
     def test_backspace_undoes_one_keystroke_then_goes_to_the_application(self):
         e = self.type_keys("dj")
@@ -92,6 +107,25 @@ class IBusLayerTests(unittest.TestCase):
         self.assertFalse(handled)                  # ⌃A selects all, as always
         self.assertEqual(e.committed, "কি")
 
+    def test_the_menu_is_settings_and_about_only(self):
+        """As on macOS, without the dots: GNOME lists the layouts above it itself."""
+        items = self.engine.layout_properties().properties
+        self.assertEqual([(p.key, p.label.get_text()) for p in items],
+                         [("settings", "সেটিংস"), ("about", "নুকতা বাংলা সম্পর্কে")])
+        self.assertTrue(all(p.type == IBus.PropType.NORMAL for p in items))
+
+    def test_each_menu_item_opens_its_window(self):
+        from nukta_bangla import shortcuts
+        opened = []
+        real, shortcuts.open_dialog = shortcuts.open_dialog, opened.append
+        try:
+            self.engine.do_property_activate("settings", IBus.PropState.UNCHECKED)
+            self.engine.do_property_activate("about", IBus.PropState.UNCHECKED)
+            self.engine.do_property_activate("layout:nukta-bangla", IBus.PropState.CHECKED)
+        finally:
+            shortcuts.open_dialog = real
+        self.assertEqual(opened, ["settings_window", "about_window"])   # nothing else does a thing
+
     def test_key_release_is_ignored(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("j"), KEYCODE["j"],
@@ -106,6 +140,19 @@ class IBusLayerTests(unittest.TestCase):
     def test_non_bijoy_key_is_passed_through(self):
         e = self.engine
         self.assertFalse(e.do_process_key_event(ord("+"), 78, 0))
+
+    def test_numeric_pad_digits_are_bangla(self):
+        e = self.engine
+        for keyval, keycode in ((0xFFB2, 80), (0xFFB0, 82), (0xFFB2, 80), (0xFFB6, 77)):  # KP_2 KP_0 KP_2 KP_6
+            self.assertTrue(e.do_process_key_event(keyval, keycode, 0))
+        e.do_focus_out()
+        self.assertEqual(e.committed, "২০২৬")
+
+    def test_numeric_pad_other_keys_are_the_applications(self):
+        e = self.engine
+        self.assertFalse(e.do_process_key_event(0xFFAE, 83, 0))   # KP_Decimal
+        self.assertFalse(e.do_process_key_event(0xFFAB, 78, 0))   # KP_Add
+        self.assertEqual(e.committed, "")
 
     def test_a_modifier_on_its_own_leaves_the_syllable_alone(self):
         e = self.type_keys("dj")                   # কি, still being built
@@ -166,10 +213,11 @@ class PendingKarIsHeldBackTests(unittest.TestCase):
                 engine.do_focus_out()
                 self.assertEqual(engine.committed, word)
 
-    def test_trailing_hasanta_is_held_back(self):
+    def test_trailing_hasanta_shows_at_once(self):
         e = self.type_keys("u")                    # জ
-        press(e, "g")                              # ্ — may yet become a full vowel (j g d → কই)
-        self.assertEqual(e.preedit, "জ")
+        press(e, "g")                              # ্ shows, so the next consonant clearly joins it
+        self.assertEqual(e.preedit, "জ্")
+        # A kar still turns it into a full vowel (j g d → কই).
         press(e, "d")
         e.do_focus_out()
         self.assertEqual(e.committed, "জই")

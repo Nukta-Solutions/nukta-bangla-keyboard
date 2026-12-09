@@ -18,11 +18,13 @@ import sys
 import time
 
 from . import updates
+from .settings_window import brand_application
 
 try:
     import gi
 
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 except (ImportError, ValueError):
     Gtk = None
@@ -52,10 +54,10 @@ CSS = b"""
 """
 
 
-def _icon_path():
-    """The নু logo: icons/ beside the package, installed or in a clone."""
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "icons", "nukta-bangla.svg")
+def _icon_path(name="nukta-bangla.svg"):
+    """The নু. icon (square, for the window and notifications) or, with "nu-logo.svg", the 37 × 28
+    logo drawn in the window: icons/ beside the package, installed or in a clone."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", name)
 
 
 def _label(text, *classes, wrap=False):
@@ -88,15 +90,15 @@ def _notify(mode):
     """No GTK: a desktop notification says the same, more briefly."""
     if mode in ("--update", "--update-background"):
         release = updates.State().latest
-        title = "নুকতা বাংলা: নতুন সংস্করণ এসেছে"
-        body = f"সংস্করণ {updates.bangla_digits(release.version)} — {release.download or release.url}"
+        title = "নুকতা বাংলা: নতুন ভার্সন এসেছে"
+        body = f"ভার্সন {updates.bangla_digits(release.version)} — {release.download or release.url}"
         state = updates.State()
         state.mark_shown(time.time())
         state.save()
     elif mode == "--latest":
-        title, body = "নুকতা বাংলা", "আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।"
+        title, body = "নুকতা বাংলা", "এটাই নতুন ভার্সন।"
     else:
-        title, body = "নুকতা বাংলা", "আপডেট খোঁজা গেল না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
+        title, body = "নুকতা বাংলা", "আপডেট দেখা গেল না। ইন্টারনেট চালু করে আবার চেষ্টা করুন।"
     try:
         subprocess.run(["notify-send", "--app-name=নুকতা বাংলা", f"--icon={_icon_path()}", title, body],
                        check=False, timeout=10)
@@ -144,7 +146,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
     def _head(self, title, subtitle):
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         try:
-            logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(_icon_path(), 62, 47, True)
+            logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(_icon_path("nu-logo.svg"), 62, 47, True)
             head.pack_start(Gtk.Image.new_from_pixbuf(logo), False, False, 0)
         except GLib.Error:
             pass
@@ -162,7 +164,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
         versions.pack_start(_label("→", "dim"), False, False, 0)
         versions.pack_start(_label(f"নতুন: {updates.bangla_digits(release.version)}", "new"),
                             False, False, 0)
-        box.pack_start(self._head("নতুন সংস্করণ এসেছে", versions), False, False, 0)
+        box.pack_start(self._head("নতুন ভার্সন এসেছে", versions), False, False, 0)
 
         if release.notes:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -184,7 +186,7 @@ class UpdateDialog(Gtk.Window if Gtk else object):
 
         # এই সংস্করণ বাদ দিন on the left; পরে and ডাউনলোড on the right. None is the default.
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        skip = _button("এই সংস্করণ বাদ দিন", "link", self._skip)
+        skip = _button("এই ভার্সন বাদ দিন", "link", self._skip)
         later = _button("পরে", "plain", self._later)
         download = _button("ডাউনলোড", "brand", self._download)
         row.pack_start(skip, False, False, 0)
@@ -199,11 +201,11 @@ class UpdateDialog(Gtk.Window if Gtk else object):
 
     def _build_message(self, box):
         if self.mode == "--latest":
-            title = "আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন"
-            detail = f"সংস্করণ {updates.bangla_digits(updates.current())}"
+            title = "এটাই নতুন ভার্সন"
+            detail = f"ভার্সন {updates.bangla_digits(updates.current())}"
         else:
-            title = "আপডেট খোঁজা গেল না"
-            detail = "ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
+            title = "আপডেট দেখা গেল না"
+            detail = "ইন্টারনেট চালু করে আবার চেষ্টা করুন।"
         box.pack_start(self._head(title, _label(detail, "dim", wrap=True)), False, False, 0)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         row.pack_end(_button("ঠিক আছে", "plain", lambda *_: self.destroy()), False, False, 0)
@@ -251,6 +253,7 @@ def main(argv):
     if Gtk is None or Gdk.Screen.get_default() is None:
         _notify(mode)
         return 0
+    brand_application()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
@@ -261,4 +264,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    from . import crash
+    crash.install("update")
     sys.exit(main(sys.argv))

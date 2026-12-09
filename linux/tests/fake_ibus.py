@@ -6,6 +6,7 @@ that records what the engine committed, what it put in the preedit, and the sugg
 showed.
 """
 
+import os
 import sys
 import types
 
@@ -58,6 +59,9 @@ class Text:
     @classmethod
     def new_from_string(cls, text):
         return cls(text)
+
+    def get_text(self):
+        return self.text
 
     def append_attribute(self, *args):
         self.attributes.append(args)
@@ -176,7 +180,7 @@ def install():
         Text=Text, Engine=Engine, keyval_to_unicode=keyval_to_unicode,
         KEY_BackSpace=0xFF08, KEY_Return=0xFF0D, KEY_space=0x20, KEY_Escape=0xFF1B,
         KEY_Tab=0xFF09, KEY_ISO_Left_Tab=0xFE20, KEY_KP_Tab=0xFF89, KEY_KP_Enter=0xFF8D,
-        KEY_KP_Space=0xFF80, KEY_Delete=0xFFFF, KEY_Home=0xFF50,
+        KEY_KP_Space=0xFF80, KEY_Delete=0xFFFF, KEY_KP_Delete=0xFF9F, KEY_Home=0xFF50,
         KEY_Left=0xFF51, KEY_Up=0xFF52, KEY_Right=0xFF53, KEY_Down=0xFF54,
         KEY_KP_Left=0xFF96, KEY_KP_Up=0xFF97, KEY_KP_Right=0xFF98, KEY_KP_Down=0xFF99,
         init=lambda: None,
@@ -192,5 +196,11 @@ def install():
     # The engines look for updates when they get the focus: never from a test.
     from nukta_bangla import updates
     updates.check_if_due = lambda: None
-    updates.check_now = lambda: None
+    # …nor send the usage ping: its file is one of their own, never the real one.
+    import tempfile
+    from nukta_bangla import usage
+    directory = tempfile.mkdtemp()
+    usage.pinger = usage.Pinger(os.path.join(directory, "usage.json"),
+                                os.path.join(directory, "settings.json"))
+    usage.pinger.ping_if_due = lambda *args, **kwargs: None
     return ibus

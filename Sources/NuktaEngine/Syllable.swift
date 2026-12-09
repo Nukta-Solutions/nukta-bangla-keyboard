@@ -69,15 +69,28 @@ struct Syllable: Equatable {
         return true
     }
 
-    /// `visibleRendered` ends with a ি ে ৈ on a no-break space: typed ahead of its consonant, or
-    /// pressed once after one. The next key decides where it goes.
-    var showsKarApart: Bool {
-        isKarAhead || tokens.last.map(Self.isWaitingKar) == true
+    /// A ি ে ৈ typed ahead, then its consonant and ্ (c j g, on the way to ক্তে): the kar can't
+    /// sit after the ্ (ক্ে shows broken, with a dotted circle), so until the next consonant it
+    /// shows apart, ahead of the ক্.
+    var isKarAheadOfLink: Bool {
+        lastIsHasanta && hasPreKar
     }
 
-    /// What is on screen while the syllable is being typed. Without a consonant only অ and a
-    /// ি ে ৈ typed ahead show; a trailing ্ waits for the next key (it may turn into a full
-    /// vowel: j g d → কই).
+    /// `visibleRendered` holds a ি ে ৈ (or a lone ্) on a no-break space, from the space to the
+    /// end: typed ahead of its consonant, pressed once after one, or ahead of a ্. The next key
+    /// decides where it goes. The macOS writer keeps it marked, out of the document.
+    var showsKarApart: Bool {
+        isKarAhead || isKarAheadOfLink || isLoneHasanta || tokens.last.map(Self.isWaitingKar) == true
+    }
+
+    /// A ্ with no letter of its own (g first, on the way to g f → আ).
+    var isLoneHasanta: Bool {
+        !hasCluster && tokens.first == .hasanta
+    }
+
+    /// What is on screen while the syllable is being typed: everything, a trailing ্ included
+    /// (m g → ম্, so it is clear the next consonant joins it). Without a consonant, অ shows, and a
+    /// ি ে ৈ typed ahead or a lone ্ shows on a no-break space.
     var visibleRendered: String {
         guard hasCluster else {
             // অ (Shift+F) shows straight away; an f after it still turns it into আ.
@@ -87,18 +100,28 @@ struct Syllable: Equatable {
             // showing as হেে) nor gets a dotted circle. The space is only shown, never typed.
             // Whatever follows it before the consonant shows too (c f → ো, c Q → েং).
             if isKarAhead { return "\u{00A0}" + rendered }
+            // A lone ্ (g first) shows the same way: a key that changes nothing on screen is one
+            // some apps type themselves (users got "gআমার" for g f m v).
+            if isLoneHasanta { return "\u{00A0}" + rendered }
             return ""
         }
-        guard lastIsHasanta || tokens.last.map(Self.isWaitingKar) == true else { return rendered }
-        var withoutLink = self
-        withoutLink.removeLast()
+        if isKarAheadOfLink {
+            var kars = ""
+            var rest = Syllable()
+            for token in tokens {
+                if case .preKar(let k) = token { kars += k } else { rest.append(token) }
+            }
+            return "\u{00A0}" + kars + rest.rendered
+        }
         // A ি ে ৈ pressed once after a consonant (c after র in হরেক) most often waits for the
         // next one: shown apart, on a no-break space, like one typed first. Pressed again it
         // joins this consonant (j c c → কে).
         if case .waitingKar(let k) = tokens.last {
-            return withoutLink.rendered + "\u{00A0}" + k
+            var withoutKar = self
+            withoutKar.removeLast()
+            return withoutKar.rendered + "\u{00A0}" + k
         }
-        return withoutLink.rendered
+        return rendered
     }
 
     var rendered: String {
@@ -134,6 +157,14 @@ struct Syllable: Equatable {
             else if first == "\u{09D7}" { pre = "\u{09CC}"; post.removeFirst() }
         } else if pre.isEmpty, !cluster.isEmpty, post.first == "\u{09D7}" {
             post[0] = "\u{09CC}"
+        }
+
+        // A ্ left at the end of the cluster, with a kar or ং ঃ ঁ after it (c j g Q, j g A f):
+        // nothing can follow ্ there, so it was pressed by mistake and is left out (কেং, র্কা),
+        // rather than typing ক্েং with a dotted circle. A ্ that ends the syllable (ক্) stays.
+        // (Scalars, not hasSuffix: ক্ is one Character, so a String suffix check never sees the ্.)
+        if cluster.unicodeScalars.last == "\u{09CD}", !(pre.isEmpty && post.isEmpty && signs.isEmpty) {
+            cluster.unicodeScalars.removeLast()
         }
 
         return (reph ? "র" + Self.hasantaChar : "") + cluster + pre + post.joined() + signs

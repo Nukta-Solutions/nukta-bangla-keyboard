@@ -8,4 +8,6 @@ __pycache__/
 riti-bridge/target/
 riti-bridge/lib/
 windows/target/
+tools/word-pairs/target/
+tools/word-pairs/out/
 .vscode/

@@ -8,7 +8,7 @@
 - Switching to a নুকতা বাংলা layout asks GitHub at most once a day, while ``autoUpdateCheck`` is on.
   The dialog then waits a day before asking again ("পরে"), and a skipped version is never offered
   again ("বাদ দিন").
-- "এখনই আপডেট খুঁজুন" in the layout menu asks straight away and always answers.
+- "এখনই দেখুন" in the settings and About windows asks straight away.
 
 What was found and what the user chose live beside the settings, in their own file::
 
@@ -54,6 +54,23 @@ def current():
 
 
 # MARK: Reading GitHub's answer
+
+def feedback_url():
+    """The website's feedback form, told this keyboard's version and system. Nothing else goes in
+    the link (docs/usage-stats-plan.md, ঙ)."""
+    return f"{WEBSITE}/feedback?v={current()}&os=linux"
+
+
+def uninstall_form_url():
+    """The form asking why, opened after an uninstall: only the version and the system go in the
+    link."""
+    return f"{WEBSITE}/feedback?kind=uninstall&v={current()}&os=linux"
+
+
+def privacy_url():
+    """The website's privacy policy: what ব্যবহারের ডাটা পাঠান sends."""
+    return f"{WEBSITE}/privacy"
+
 
 def version_parts(version):
     """1.0.3 → [1, 0, 3]. Anything after a "-" or "+" (1.1.0-beta) is ignored; so is a leading "v"."""
@@ -248,7 +265,11 @@ _checking = threading.Lock()
 def check_if_due():
     """A layout got the focus: asks GitHub in the background if a day has passed since it last
     answered, or else shows what an earlier check found. Nothing at all while update checks are
-    off, and never more than one request at a time."""
+    off, and never more than one request at a time. The day's usage ping goes from here too, update
+    checks on or not (usage.py), after the install signal if that has not reached the server yet."""
+    from . import usage
+    usage.pinger.install_if_due()
+    usage.pinger.ping_if_due()
     if not Settings().auto_update_check:
         return
     if not State().check_due(time.time()):
@@ -267,22 +288,6 @@ def check_if_due():
             show_if_pending()
         finally:
             _checking.release()
-
-    threading.Thread(target=work, daemon=True).start()
-
-
-def check_now():
-    """"এখনই আপডেট খুঁজুন": asks GitHub now and always answers — with the update dialog, even for a
-    version skipped before (the user asked), or a short message."""
-    def work():
-        release = fetch_latest()
-        if release is None:
-            open_dialog("--failed")
-            return
-        state = State()
-        state.record(release, time.time())
-        state.save()
-        open_dialog("--update" if is_newer(release.version, current()) else "--latest")
 
     threading.Thread(target=work, daemon=True).start()
 

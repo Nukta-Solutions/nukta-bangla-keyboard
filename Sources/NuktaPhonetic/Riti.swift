@@ -20,6 +20,10 @@ public struct PhoneticOptions: Equatable {
     public var englishWord = true
     /// False: ":" types a colon. True: it types ঃ, as in Avro.
     public var colonIsBisarga = false
+    /// Count which word follows which, and (features 1 and 4) suggest by it. Turned off, neither;
+    /// the pairs already counted stay ("সব ভুলে যাও" forgets them).
+    /// Off until features 1 and 4 are built (put off on 2026-11-30): nothing counts pairs meanwhile.
+    public var wordPairs = false
 
     public init() {}
 }

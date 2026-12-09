@@ -12,9 +12,9 @@ class Output:
     """Result of one keystroke.
 
     ``committed`` is text that is final; ``display`` is the syllable still being built (it can
-    still be reordered by later keys, so it belongs in the preedit). ``visible`` is the part of
-    ``display`` that would be safe to put straight into a document; the IBus front end shows the
-    whole preedit and does not need it.
+    still be reordered by later keys, so it belongs in the preedit). ``visible`` is what the preedit
+    shows for it: all of it, a trailing ্ included (``m g`` → ম্), except a lone ্ or a ি ে ৈ with
+    no consonant yet, which wait for the next key.
     """
 
     __slots__ = ("committed", "display", "visible")
@@ -33,10 +33,33 @@ class Output:
         return f"Output(committed={self.committed!r}, display={self.display!r}, visible={self.visible!r})"
 
 
+def is_consonant(character):
+    """ক … হ, ড় ঢ় য়: a letter a ্ can join."""
+    return bool(character) and ("\u0995" <= character <= "\u09b9" or character in "\u09dc\u09dd\u09df")
+
+
 class Engine:
     def __init__(self):
         self._syllable = Syllable()
         self._committed = ""
+        #: The letter just before the cursor in the application, when the caller could read it.
+        self._before = None
+
+    def set_text_before(self, before):
+        """Tells the engine the letter just before the cursor (None when unknown), so a ্ typed
+        after a finished letter shows (ম, then g → ম্) instead of waiting for the next key. Only
+        matters while nothing is being composed: the engine knows what it typed itself."""
+        self._before = before
+
+    def _visible(self):
+        """A ্ with no consonant of its own sits on a finished letter when there is one (what this
+        key just finished, else what was in the app): ম then g shows ম্. Otherwise it shows on its
+        own, on a no-break space, until g f → আ or g d → ই (see `Syllable.visible_rendered`)."""
+        if self._syllable.tokens == [("hasanta",)]:
+            before = self._committed[-1:] or self._before
+            if is_consonant(before):
+                return HASANTA
+        return self._syllable.visible_rendered
 
     @property
     def is_composing(self):
@@ -69,6 +92,13 @@ class Engine:
             self._commit_syllable()
             syllable = self._syllable
             syllable.append(("preKar", waiting))
+
+        # A visible hasanta (g g) ends the syllable, but it stays in progress until the next key, so
+        # a backspace right after it gives the letter back (ম্‌ → ম, and g then makes ম্ again)
+        # instead of leaving it to the app, which may delete only the invisible ZWNJ.
+        if syllable.tokens and syllable.tokens[-1][0] == "explicitHasanta":
+            self._commit_syllable()
+            syllable = self._syllable
 
         # অ waits one key: া makes it আ (F f), anything else leaves it as অ.
         if syllable.tokens and syllable.tokens[0][0] == "vowel":
@@ -103,8 +133,7 @@ class Engine:
                 # g g → visible hasanta (্ + ZWNJ)
                 syllable.remove_last()
                 if syllable.has_cluster:
-                    syllable.append(("explicitHasanta",))
-                    self._commit_syllable()
+                    syllable.append(("explicitHasanta",))  # finished by the next key
                 else:
                     self._commit_syllable()
                     self._committed += HASANTA + ZWNJ
@@ -151,6 +180,9 @@ class Engine:
 
         elif kind == "sign":
             if syllable.is_empty or (not syllable.has_cluster and syllable.last_is_hasanta):
+                # A lone ্ can't carry ং ঃ ঁ (কে, g, Q would type কে্ং): it was a mistake.
+                if syllable.last_is_hasanta:
+                    syllable.remove_last()
                 self._commit_syllable()
                 self._committed += key[1]
             else:
@@ -159,7 +191,7 @@ class Engine:
         else:  # pragma: no cover - the key map produces no other kinds
             raise ValueError(f"unknown key {key!r}")
 
-        return Output(self._committed, self._syllable.rendered, self._syllable.visible_rendered)
+        return Output(self._committed, self._syllable.rendered, self._visible())
 
     def backspace(self):
         """Undoes the last keystroke of the current syllable. Returns None when nothing is being
@@ -167,7 +199,8 @@ class Engine:
         if self._syllable.is_empty:
             return None
         self._syllable.remove_last()
-        return Output("", self._syllable.rendered, self._syllable.visible_rendered)
+        self._committed = ""
+        return Output("", self._syllable.rendered, self._visible())
 
     def commit(self):
         """Finalises the current syllable."""
@@ -183,8 +216,8 @@ class Engine:
         waiting = self._syllable.waiting_kar
         if waiting is not None:
             # Finished with a single press pending: same text classic would give (ক + ে = কে).
+            # (A waiting kar comes only before any other kar or sign, so it simply goes last.)
             self._syllable.remove_last()
-            self._committed += self._syllable.rendered + waiting
-        else:
-            self._committed += self._syllable.rendered
+            self._syllable.append(("preKar", waiting))
+        self._committed += self._syllable.rendered
         self._syllable = Syllable()

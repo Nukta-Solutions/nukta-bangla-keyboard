@@ -7,7 +7,7 @@
 //!   bullet lines (`- …` or `* …`, at most five) are what the dialog shows under "নতুন যা আছে".
 //! - The top bar asks at most once a day, while `autoUpdateCheck` is on. The dialog then waits a
 //!   day before asking again ("পরে"), and a skipped version is never offered again ("বাদ দিন").
-//! - The settings window's "এখনই খুঁজুন" asks straight away and always answers.
+//! - The settings window's "এখনই দেখুন" asks straight away and always answers.
 //! - ডাউনলোড fetches the release's `NuktaBangla-Setup.exe` inside the dialog and runs it
 //!   (`/SILENT`: no wizard pages; the installer starts the new top bar when it is done).
 //!
@@ -173,7 +173,7 @@ pub struct State {
     /// When GitHub last answered.
     pub last_check: u64,
     pub latest: Option<Release>,
-    /// "এই সংস্করণ বাদ দিন".
+    /// "এই ভার্সন বাদ দিন".
     pub skipped: Option<String>,
     /// The dialog is not shown again before this ("পরে", or it was shown a moment ago).
     pub remind_after: u64,
@@ -287,8 +287,32 @@ pub fn installer_path(release: &Release) -> PathBuf {
 /// An https GET, following redirects (GitHub sends downloads on to its file servers). None unless
 /// the answer is 200 and at most `limit` bytes.
 #[cfg(windows)]
-fn get(url: &str, accept: &str, limit: usize, mut progress: impl FnMut(u64, Option<u64>)) -> Option<Vec<u8>> {
-    use windows::core::{w, PCWSTR};
+fn get(url: &str, accept: &str, limit: usize, progress: impl FnMut(u64, Option<u64>)) -> Option<Vec<u8>> {
+    let (status, body) = request("GET", url, &format!("Accept: {accept}\r\n"), &[], limit, progress)?;
+    (status == 200).then_some(body)
+}
+
+/// An https POST of a JSON body; the answer's status code, or None if there was no answer. Used
+/// for the usage statistics' daily ping (`crate::usage`).
+#[cfg(windows)]
+pub fn post_json(url: &str, body: &str) -> Option<u32> {
+    request("POST", url, "Content-Type: application/json\r\n", body.as_bytes(), 0, |_, _| {}).map(|(status, _)| status)
+}
+
+/// An https POST with `headers` (each ending in \r\n); the answer's status code, or None if there
+/// was no answer. Used for crash reports (`crate::crash`).
+#[cfg(windows)]
+pub fn post(url: &str, headers: &str, body: &[u8]) -> Option<u32> {
+    request("POST", url, headers, body, 0, |_, _| {}).map(|(status, _)| status)
+}
+
+/// An https request with `headers` (each ending in \r\n) and `body`. The answer's status code, and
+/// for a 200 its body (None if that is over `limit` bytes).
+#[cfg(windows)]
+fn request(
+    verb: &str, url: &str, headers: &str, body: &[u8], limit: usize, mut progress: impl FnMut(u64, Option<u64>),
+) -> Option<(u32, Vec<u8>)> {
+    use windows::core::PCWSTR;
     use windows::Win32::Networking::WinHttp::*;
 
     struct Handle(*mut core::ffi::c_void);
@@ -317,15 +341,18 @@ fn get(url: &str, accept: &str, limit: usize, mut progress: impl FnMut(u64, Opti
         if connection.0.is_null() {
             return None;
         }
+        let verb = crate::gfx::wide(verb);
         let path = crate::gfx::wide(&path);
         let request = Handle(WinHttpOpenRequest(
-            connection.0, w!("GET"), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE,
+            connection.0, PCWSTR(verb.as_ptr()), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE,
         ));
         if request.0.is_null() {
             return None;
         }
-        let headers: Vec<u16> = format!("Accept: {accept}\r\n").encode_utf16().collect();
-        WinHttpSendRequest(request.0, Some(&headers), None, 0, 0, 0).ok()?;
+        let headers: Vec<u16> = headers.encode_utf16().collect();
+        let length = body.len() as u32;
+        let optional = (!body.is_empty()).then(|| body.as_ptr() as *const core::ffi::c_void);
+        WinHttpSendRequest(request.0, Some(&headers), optional, length, length, 0).ok()?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
 
         let number = |query: u32| {
@@ -338,12 +365,13 @@ fn get(url: &str, accept: &str, limit: usize, mut progress: impl FnMut(u64, Opti
             .ok()
             .map(|_| value)
         };
-        if number(WINHTTP_QUERY_STATUS_CODE)? != 200 {
-            return None;
+        let status = number(WINHTTP_QUERY_STATUS_CODE)?;
+        if status != 200 {
+            return Some((status, Vec::new()));
         }
         let total = number(WINHTTP_QUERY_CONTENT_LENGTH).map(u64::from);
 
-        let mut body = Vec::with_capacity(total.unwrap_or(0).min(limit as u64) as usize);
+        let mut answer = Vec::with_capacity(total.unwrap_or(0).min(limit as u64) as usize);
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             let mut read = 0u32;
@@ -351,12 +379,12 @@ fn get(url: &str, accept: &str, limit: usize, mut progress: impl FnMut(u64, Opti
             if read == 0 {
                 break;
             }
-            body.extend_from_slice(&buffer[..read as usize]);
-            if body.len() > limit {
+            answer.extend_from_slice(&buffer[..read as usize]);
+            if answer.len() > limit {
                 return None;
             }
-            progress(body.len() as u64, total);
+            progress(answer.len() as u64, total);
         }
-        Some(body)
+        Some((status, answer))
     }
 }

@@ -46,6 +46,8 @@ pub const LANGID_KEYBOARD: u16 = 0x0409;
 /// Bangla (Bangladesh), where versions before the floating bar registered the keyboard; removed on
 /// registration and when the keyboard is enabled, so an upgrade leaves no second entry behind.
 pub const LANGID_OLD: u16 = 0x0845;
+/// Bangla (Bangladesh): the language of the text the keyboard writes (see `edit::set_bangla`).
+pub const LANGID_BANGLA: u16 = 0x0845;
 /// The name Windows shows in its language and keyboard lists.
 pub const DISPLAY_NAME: &str = "নুকতা বাংলা";
 
@@ -77,10 +79,16 @@ impl Drop for DllRef {
 /// Runs `f`, turning a panic into an error. Every call from Windows into this DLL goes through
 /// here: the DLL runs inside other people's apps, and a panic unwinding into Windows would end the
 /// app. riti panics when it can't write a file, so this is not hypothetical.
+#[track_caller]
 pub(crate) fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let caller = std::panic::Location::caller();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(result) => result,
-        Err(_) => Err(windows::Win32::Foundation::E_UNEXPECTED.into()),
+        Err(_) => {
+            // A crash report of where our code was called from (crate::crash): no hook in the app.
+            crate::crash::report_caught(caller);
+            Err(windows::Win32::Foundation::E_UNEXPECTED.into())
+        }
     }
 }
 

@@ -38,6 +38,16 @@ if ($dumpbin) {
         }
     }
     Write-Host 'DLL exports checked.'
+
+    # The VC++ runtime is linked in (.cargo/config.toml): nothing may need VCRUNTIME140.dll or the
+    # api-ms-win-crt DLLs, which a fresh Windows may lack.
+    foreach ($target in $Targets) {
+        foreach ($file in 'nukta_bangla.dll', 'NuktaBangla.exe', 'NuktaBanglaSettings.exe') {
+            $deps = & $dumpbin.Source /dependents "target\$target\release\$file" | Out-String
+            if ($deps -match '(?i)vcruntime|msvcp|api-ms-win-crt') { throw "$target $file needs the VC++ runtime" }
+        }
+    }
+    Write-Host 'No VC++ runtime dependency.'
 }
 
 if ($SkipInstaller) { return }
@@ -54,6 +64,8 @@ Pop-Location
 $Version = (Select-String -Path 'Cargo.toml' -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $iscc = Get-Command iscc -ErrorAction SilentlyContinue
 $isccPath = if ($iscc) { $iscc.Source } else { Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+# Installed for this user only, when it isn't on PATH.
+if (-not (Test-Path $isccPath)) { $isccPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe' }
 if (-not (Test-Path $isccPath)) { throw 'Inno Setup 6 not found: install it from https://jrsoftware.org/isinfo.php' }
 Invoke-Checked 'Inno Setup' { & $isccPath "/DAppVersion=$Version" 'installer\nukta-bangla.iss' }
 Write-Host "Built $(Join-Path $Out "NuktaBangla-Setup.exe") (v$Version)"

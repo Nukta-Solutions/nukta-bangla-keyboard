@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use nukta_bangla::settings::Layout;
 use nukta_bangla::update::DAY;
 use nukta_bangla::usage::{
-    decide_upgrade, earlier_install, install_json, is_uuid_v4, mark_used, ping_json, saved_id, uninstall_json,
+    arch_name, decide_upgrade, earlier_install, install_json, is_uuid_v4, mark_used, ping_json, saved_id, uninstall_json,
     update_file, uuid_from, Usage, FILE_NAME,
 };
 use serde_json::Value;
@@ -190,4 +190,12 @@ fn the_uninstall_signal_uses_the_saved_id_and_never_makes_one() {
     assert_eq!(saved_id(&directory).as_deref(), Some(ID));
     fs::write(directory.join(FILE_NAME), r#"{"id":"not-a-uuid","lastPing":5}"#).unwrap();
     assert_eq!(saved_id(&directory), None);
+}
+
+#[test]
+fn arch_is_the_computers_processor_as_the_server_names_it() {
+    assert_eq!(arch_name(9), Some("x86_64"));
+    assert_eq!(arch_name(12), Some("arm64"));
+    // 32-bit Windows (PROCESSOR_ARCHITECTURE_INTEL): nothing is sent.
+    assert_eq!(arch_name(0), None);
 }

@@ -218,14 +218,26 @@ pub fn is_uuid_v4(text: &str) -> bool {
         && matches!(bytes[19].to_ascii_lowercase(), b'8' | b'9' | b'a' | b'b')
 }
 
-/// The processor, as the server names it; None for any other, which sends no ping.
-pub const ARCH: Option<&str> = if cfg!(target_arch = "x86_64") {
-    Some("x86_64")
-} else if cfg!(target_arch = "aarch64") {
-    Some("arm64")
-} else {
-    None
-};
+/// The processor, as the server names it, from Windows' PROCESSOR_ARCHITECTURE_* number; None for
+/// any other (32-bit Windows), which sends no ping.
+pub fn arch_name(processor: u16) -> Option<&'static str> {
+    match processor {
+        9 => Some("x86_64"), // PROCESSOR_ARCHITECTURE_AMD64
+        12 => Some("arm64"), // PROCESSOR_ARCHITECTURE_ARM64
+        _ => None,
+    }
+}
+
+/// The computer's processor, not this program's: the top bar and the settings program are 32-bit,
+/// and asked at build time they would say x86 on every computer, which sends nothing at all.
+/// GetNativeSystemInfo is on every Windows 10, unlike IsWow64Process2 (1709 on).
+#[cfg(windows)]
+pub fn arch() -> Option<&'static str> {
+    use windows::Win32::System::SystemInformation::{GetNativeSystemInfo, SYSTEM_INFO};
+    let mut info = SYSTEM_INFO::default();
+    unsafe { GetNativeSystemInfo(&mut info) };
+    arch_name(unsafe { info.Anonymous.Anonymous.wProcessorArchitecture }.0)
+}
 
 // MARK: The file
 
@@ -275,7 +287,7 @@ pub fn update_file(directory: &Path, f: impl FnOnce(&mut Usage)) -> Option<Usage
 /// thread, and only while the setting is on.
 #[cfg(windows)]
 pub fn ping_if_due(directory: &Path, layout: Layout, now: u64) {
-    let Some(arch) = ARCH else { return };
+    let Some(arch) = arch() else { return };
     let Some(os) = os_version() else { return };
     let mut taken = None;
     update_file(directory, |usage| taken = usage.take_ping(now, new_id));
@@ -289,7 +301,7 @@ pub fn ping_if_due(directory: &Path, layout: Layout, now: u64) {
 /// seconds: call it off the UI thread, and only while the setting is on.
 #[cfg(windows)]
 pub fn install_if_due(directory: &Path) {
-    let Some(arch) = ARCH else { return };
+    let Some(arch) = arch() else { return };
     let Some(os) = os_version() else { return };
     // Only when the installer's --enable didn't decide (a copy put in place by hand).
     let earlier = earlier_install(directory);

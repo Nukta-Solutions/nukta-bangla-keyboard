@@ -194,7 +194,7 @@ fn write(process: &str, location: &std::panic::Location, frames: &[Frame]) {
         frames,
         crate::update::CURRENT,
         &crate::usage::os_version().unwrap_or_default(),
-        crate::usage::ARCH.unwrap_or("x86_64"),
+        crate::usage::arch().unwrap_or("x86_64"),
     );
     let _ = save(&directory, &event);
 }

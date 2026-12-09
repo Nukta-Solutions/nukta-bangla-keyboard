@@ -328,9 +328,10 @@ final class EngineTests: XCTestCase {
         out = e.backspace()!
         XCTAssertEqual(out.visible, "")
         XCTAssertFalse(out.provisional)
-        // A ্ with nothing to sit on still waits for the next key.
+        // A ্ with nothing to sit on shows on a no-break space, like a ি ে ৈ typed first (it used to
+        // wait, until users got "gআমার": testLoneHasantaShowsAfterAFinishedConsonant).
         e = Engine()
-        XCTAssertEqual(e.process(character: "g")?.visible, "")
+        XCTAssertEqual(e.process(character: "g")?.visible, "\u{00A0}\u{09CD}")
     }
 
     /// The ্ after a consonant is on screen at once (m g → ম্), so it is clear the next consonant
@@ -574,7 +575,7 @@ final class EngineTests: XCTestCase {
             "dj", "jd", "cj", "jc", "Cj",
             "dhuW", "hduW",  // বিজয়
             "hfQVfclM", "hfQVflcM",  // বাংলাদেশ
-            "gd", "gx", "jgd",
+            "gd", "gx",
             "cnf&", "jVcu", "mbc",
             "crX&Yfcbf",  // পৌঁছানো
             "gfmfv ncfbfv hfQVf",
@@ -594,6 +595,17 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(typeWithEdits("mA").rewrites, 1)
         XCTAssertEqual(typeWithEdits("mA").doc, "র্ম")
         XCTAssertEqual(typeWithEdits("djgk").doc, "ক্তি")
+    }
+
+    /// The ্ after a consonant is on screen at once (j g → ক্), so a d that makes it ই takes the ্
+    /// back with one rewrite: j g d → কই, h g d → বই. By design since 2026-11-25 (m g → ম্); the
+    /// final text is the same, and an editor that ignores rewrites is detected and switched to
+    /// marked text.
+    func testConsonantThenIRewritesOnce() {
+        for (keys, word) in [("jgd", "কই"), ("hgd", "বই"), ("mgd", "মই")] {
+            XCTAssertEqual(typeWithEdits(keys).rewrites, 1, keys)
+            XCTAssertEqual(typeWithEdits(keys).doc, word, keys)
+        }
     }
 
     /// অ is on screen as soon as Shift+F is typed, so f turns it into আ with one rewrite

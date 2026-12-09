@@ -32,7 +32,9 @@ cp -R build/NuktaBangla.app "$WORK/root/"
 
 # Without this, the installer "upgrades" any other copy of the app it finds (e.g. build/) instead.
 pkgbuild --analyze --root "$WORK/root" "$WORK/components.plist"
-/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$WORK/components.plist"
+# Newer pkgbuild leaves the key out (it was there up to macOS 15): add it then.
+/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$WORK/components.plist" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c 'Add :0:BundleIsRelocatable bool false' "$WORK/components.plist"
 
 # The installer won't replace a bundle with a different identifier (the old com.asifmahmud build):
 # it decides, before preinstall runs, to put the new app in NuktaBangla.localized/ (or

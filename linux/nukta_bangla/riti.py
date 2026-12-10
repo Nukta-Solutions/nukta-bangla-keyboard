@@ -64,6 +64,15 @@ def available():
         return False
 
 
+def installed():
+    """True when the library file is there, looked for without loading it: the top-bar menu asks
+    while Bijoy types, and Bijoy never loads riti."""
+    if _library is not None:
+        return True
+    # The bare name is for the loader to search; only a path can be looked for.
+    return any(os.path.isfile(path) for path in _candidate_paths() if os.sep in path)
+
+
 def _load():
     tried = []
     for path in _candidate_paths():

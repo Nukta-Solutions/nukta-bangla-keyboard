@@ -1,24 +1,27 @@
 # নুকতা বাংলা (Nukta Bangla) for Linux
 
-The same two layouts as the macOS input method, as [IBus](https://github.com/ibus/ibus) engines — so
-one keyboard works at the office (macOS) and at home (Linux):
+The same two layouts as the macOS input method, in one [IBus](https://github.com/ibus/ibus) engine —
+so one keyboard works at the office (macOS) and at home (Linux):
 
-- **নুকতা বাংলা - বিজয়** — the Bijoy layout. Typing rules, including the Avro 4.5.1 double-press kars, are
+- **বিজয় লেআউট** — the Bijoy layout. Typing rules, including the Avro 4.5.1 double-press kars, are
   identical to the macOS build; the table in the
   [top-level README](../README.md#typing-avro-451-style-the-default) applies here unchanged.
-- **নুকতা বাংলা - ফোনেটিক** — Avro-style phonetic typing with dictionary suggestions: `ami bangla
+- **ফোনেটিক** — Avro-style phonetic typing with dictionary suggestions: `ami bangla
   likhchi` → আমি বাংলা লিখছি. Same engine (riti), same rules, same settings as the macOS
   [phonetic typing](../README.md#phonetic-typing).
 
-Each is an input source of its own, so Super+Space switches between them like any other keyboard.
-Both show **নু.** in the top bar, as the macOS menu bar does, and both have the same menu there (where
-the desktop shows IBus menus; GNOME does): **সেটিংস** and **নুকতা বাংলা সম্পর্কে**. GNOME lists the
-input sources above them, which is where a layout is picked, and adds its own "Show Keyboard Layout"
-below.
+As on macOS, নুকতা বাংলা is one input source, and the layout is picked in its menu: it shows **নু.**
+in the top bar, and the menu there (where the desktop shows IBus menus; GNOME does) has **বিজয়
+লেআউট** and **ফোনেটিক** (the one typing is ticked), then **সেটিংস** and **নুকতা বাংলা সম্পর্কে**.
+GNOME lists the input sources above them and adds its own "Show Keyboard Layout" below.
+Super+Space switches between নুকতা বাংলা and the other input sources, English among them. The
+layout picked is the `layout` setting, the same for every app and kept across restarts; a new
+install starts with phonetic, as on macOS and Windows.
 
 ## Settings
 
-A settings window like the macOS and Windows ones: the layout switch (ফোনেটিক / বিজয়) in its head,
+A settings window like the macOS and Windows ones: the layout switch (ফোনেটিক / বিজয়, the same
+choice as the menu's) in its head,
 then আপডেট and সমস্যা বা মতামত, and with phonetic the phonetic cards (লেখার ধরন, শব্দের লিস্ট,
 লিস্ট দেখানো, শর্টকাট ও ডাটা). Open it from the top-bar menu's **সেটিংস** or from the app list
 (**নুকতা বাংলা সেটিংস**), or run `nukta-bangla-settings` from the install directory. It needs GTK 3's
@@ -46,8 +49,8 @@ A Bangla font too, if the system has none: `fonts-beng` (Debian/Ubuntu), `google
 Phonetic typing also needs riti, OpenBangla's engine, as a compiled library (`libnukta_riti.so`). A
 self-extracting installer built by `package.sh` carries it ready-built, so there is nothing to
 install; from a clone, `install.sh` offers to build it when [Rust](https://rustup.rs) is there. The
-Bijoy layout is pure Python and never needs it — without the library only Bijoy is installed, and
-the phonetic input source is left out rather than offered and unable to type.
+Bijoy layout is pure Python and never needs it — without the library only Bijoy types, and the
+menu's **ফোনেটিক** is greyed out rather than offered and unable to type.
 
 On KDE, Xfce and other non-GNOME desktops also make IBus the input method — `im-config -n ibus`
 (Debian/Ubuntu) or `export GTK_IM_MODULE=ibus QT_IM_MODULE=ibus XMODIFIERS=@im=ibus` in your session
@@ -59,24 +62,29 @@ linux/install.sh
 ```
 It offers to build riti for phonetic typing (`--with-phonetic` to build without asking,
 `--no-phonetic` to skip it), runs the engine tests, installs into `/usr/share` (asking for sudo once)
-and restarts IBus. It then adds the layouts to your input sources (GNOME's list in Settings →
+and restarts IBus. It then adds নুকতা বাংলা to your input sources (GNOME's list in Settings →
 Keyboard, or IBus's own on other desktops), after what is already there, so the keyboard is ready
-at once: **Super+Space** switches to it. Only layouts new to that install are added, so running it
-again, or an update, never brings back one you took out; `uninstall.sh` takes them out again. If it
+at once: **Super+Space** switches to it. Only a first install adds it, so running it again, or an
+update, never brings it back after you took it out; `uninstall.sh` takes it out again. If it
 cannot reach your list (a bare root shell, an empty GNOME list, no desktop session), it says so,
 and you add the keyboard once yourself:
 
-- **GNOME**: Settings → Keyboard → Input Sources → **+** → Bangla → **নুকতা বাংলা - বিজয়**
-- **KDE**: System Settings → Keyboard → Input Method → IBus → Add Input Method → Bangla → **নুকতা বাংলা - বিজয়**
-- **Any desktop**: `ibus-setup` → Input Method → Add → Bangla → **নুকতা বাংলা - বিজয়**
+- **GNOME**: Settings → Keyboard → Input Sources → **+** → Bangla → **নুকতা বাংলা**
+- **KDE**: System Settings → Keyboard → Input Method → IBus → Add Input Method → Bangla → **নুকতা বাংলা**
+- **Any desktop**: `ibus-setup` → Input Method → Add → Bangla → **নুকতা বাংলা**
 
-Both layouts are listed under Bangla — **নুকতা বাংলা - বিজয়** and **নুকতা বাংলা - ফোনেটিক**. Add
-either or both; **Super+Space** switches between whatever you added. Desktops write the language in
-front of the name themselves (GNOME shows "Bangla (নুকতা বাংলা - বিজয়)"), which is why the engines'
-names carry no romanisation of their own — searching the list for "nukta" will not find them, but
-"বাংলা" or "bangla" will. If an engine is not listed, `ibus restart`,
+Desktops write the language in front of the name themselves (GNOME shows "Bangla (নুকতা বাংলা)"),
+which is why the engine's name carries no romanisation of its own — searching the list for "nukta"
+will not find it, but "বাংলা" or "bangla" will.
+
+Up to 1.0.5 each layout was an input source of its own. An update through `install.sh` turns the
+old **নুকতা বাংলা - ফোনেটিক** entry into **নুকতা বাংলা** where it stood (or drops it, if নুকতা বাংলা
+is there already), and the first start keeps the layout last typed in; the .deb does the same (see
+below). If an engine is not listed, `ibus restart`,
 or log out and back in. Run `linux/install.sh` again after any code change, and `linux/uninstall.sh`
-to remove it (what phonetic typing learned stays in `~/.local/share/nukta-bangla`).
+to remove it (what phonetic typing learned stays in `~/.local/share/nukta-bangla`). Run from a
+terminal, `uninstall.sh` then opens the website's form asking why in your browser, as the settings
+window's আনইন্সটল and macOS and Windows do.
 
 Without root, `linux/install.sh --user` installs into `~/.local`. IBus only scans `/usr/share/ibus/component`,
 so that mode also needs `IBUS_COMPONENT_PATH=$HOME/.local/share/ibus/component` in
@@ -137,6 +145,18 @@ installer from Releases. Arguments pass through — `| bash -s -- --user` or `| 
 On Debian and Ubuntu, Releases also has `nukta-bangla-linux.deb`: `sudo apt install ./nukta-bangla-linux.deb`
 installs it with IBus and the Python bindings, and the settings window's আনইন্সটল removes it with
 `apt-get remove`. `linux/package-deb.sh` builds it (amd64, from the same files `install.sh` installs).
+
+apt runs as root, and the input-source list is each user's own, so the package reaches it two ways:
+- **The person installing** (`sudo apt install`, or pkexec): postinst restarts IBus and adds নুকতা
+  বাংলা to their list in their session (through their systemd user manager), so it is ready at once.
+- **Everyone else**, and a graphical install (App Center, no user to reach): `/etc/xdg/autostart`
+  runs `nukta-bangla-first-login` at their next login.
+
+Either way it happens once per user (`input_sources.py first-login` leaves `input-source-added` in
+`~/.config/nukta-bangla`), so a source taken out stays out; it also turns the old phonetic source of
+1.0.5 and before into নুকতা বাংলা. `sudo apt remove nukta-bangla` takes it out of the remover's list
+(prerm) and opens the form asking why in their browser (postrm); under pkexec, the settings window's
+আনইন্সটল, the window opens the form itself.
 
 It needs no git and no clone. For a machine with no network, or to install from a fork that is not
 public, use the self-extracting installer above instead.
@@ -280,14 +300,13 @@ goes to the journal).
 
 - IBus only. Wayland and X11 both work through it, but a desktop using Fcitx5 needs a separate
   front end; the engine code would be reusable as-is.
-- The settings window's layout switch changes IBus's engine. GNOME's own indicator may keep
-  showing the input source picked there until the next switch.
+- The settings window's layout switch is read when an app gets the focus back, so it takes effect
+  in the app clicked into next, not in one that kept the focus all along.
 - The top-bar menu depends on the desktop showing IBus property menus, which GNOME does and some
-  desktops do not. The settings window is in the app list too, and both layouts are input sources
-  in their own right, so Super+Space always works.
-- Both layouts show the same **নু.** in the top bar, so the bar does not say which one is on; GNOME's
-  list (click **নু.**) marks it.
-- Adding the layouts at install needs the desktop session of the person installing. Installed from
+  desktops do not. There the layout is picked in the settings window, which is in the app list too.
+- The top bar shows **নু.** for either layout, as macOS does; the menu (click **নু.**) ticks the one
+  typing.
+- Adding the keyboard at install needs the desktop session of the person installing. Installed from
   a bare root shell or over ssh, or onto a GNOME whose input-source list is empty, the installer says
   so and the keyboard is added once by hand.
 - Phonetic typing needs the compiled riti library, so a machine without it (and without Rust) gets

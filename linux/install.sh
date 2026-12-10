@@ -116,8 +116,8 @@ command -v python3 >/dev/null || { echo "নুকতা বাংলা needs P
 # --- phonetic typing: riti ----------------------------------------------------------------------
 # The Bijoy layout is pure Python, but phonetic typing uses riti (OpenBangla's engine, Rust) as a
 # shared library. A package built by package.sh carries it in lib/; a clone can build it with
-# linux/build_riti.sh if Rust is installed. Without it only Bijoy is installed, and the phonetic
-# input source is left out of the XML so nobody can pick a layout that cannot type.
+# linux/build_riti.sh if Rust is installed. Without it only Bijoy types, and the menu's ফোনেটিক is
+# greyed out so nobody can pick a layout that cannot type.
 RITI_SO=""
 RITI_SOURCE=""      # riti's own source, for the MPL notice that travels with the library
 
@@ -211,23 +211,17 @@ if [[ -n $RITI_SO ]]; then
     fi
 fi
 
-# The layouts this install brings that the last one did not have. Only these go into the user's
-# input sources below, so an update never brings back a layout someone took out.
+# The input source goes into the user's list below only on a first install, so an update never
+# brings it back after someone took it out.
 NEW_ENGINES=()
-for engine in nukta-bangla ${RITI_SO:+nukta-bangla-phonetic}; do
-    grep -q "<name>$engine</name>" "$COMPONENTDIR/nukta-bangla.xml" 2>/dev/null || NEW_ENGINES+=("$engine")
-done
+grep -q "<name>nukta-bangla</name>" "$COMPONENTDIR/nukta-bangla.xml" 2>/dev/null || NEW_ENGINES+=(nukta-bangla)
 
 XML=$(mktemp)
 trap 'rm -f "$XML"' EXIT
-# No riti: drop the phonetic engine between the markers, so only Bijoy is offered.
-PHONETIC_FILTER=(-e "/PHONETIC-\(BEGIN\|END\)/d")
-[[ -n $RITI_SO ]] || PHONETIC_FILTER=(-e "/PHONETIC-BEGIN/,/PHONETIC-END/d")
 sed -e "s|@EXEC@|$PREFIX/share/ibus-nukta-bangla/ibus-engine-nukta-bangla|" \
     -e "s|@ICON@|$PREFIX/share/ibus-nukta-bangla/icons/nukta-bangla.svg|" \
     -e "s|@COMPONENTDIR@|$PREFIX/share/ibus/component|" \
     -e "s|@VERSION@|$VERSION|" \
-    "${PHONETIC_FILTER[@]}" \
     nukta-bangla.xml.in > "$XML"
 "${SUDO[@]}" install -m 644 "$XML" "$COMPONENTDIR/nukta-bangla.xml"
 
@@ -281,7 +275,13 @@ run_as_typist() {
         XDG_RUNTIME_DIR="/run/user/$uid" "$@"
 }
 
-SOURCES=unchanged       # added | manual | unchanged (every layout was there before this install)
+SOURCES=unchanged       # added | manual | unchanged (it was there before this install)
+if [[ -z "${DESTDIR:-}" ]]; then
+    # Up to 1.0.5 phonetic typing was an input source of its own; it is the menu's ফোনেটিক now.
+    # Its entry becomes নুকতা বাংলা where it stood, or goes if নুকতা বাংলা is listed already.
+    run_as_typist env PYTHONPATH="$LIBDIR" python3 -m nukta_bangla.input_sources replace \
+        nukta-bangla-phonetic nukta-bangla >/dev/null 2>&1 || true
+fi
 if [[ -n "${DESTDIR:-}" ]]; then
     SOURCES=staged
 elif (( ${#NEW_ENGINES[@]} )); then
@@ -302,7 +302,7 @@ fi
 
 echo
 if [[ -n $RITI_SO ]]; then
-    echo "Installed নুকতা বাংলা $VERSION with both layouts: Bijoy and phonetic."
+    echo "Installed নুকতা বাংলা $VERSION with both layouts, Bijoy and phonetic: pick one in its menu."
 else
     echo "Installed নুকতা বাংলা $VERSION (Bijoy layout only)."
 fi
@@ -329,7 +329,7 @@ case $SOURCES in
     added)
         echo
         echo "নুকতা বাংলা is in your input sources, ready to type: Super+Space switches to it, and the"
-        echo "top bar shows নু. while it is on. Its menu there has সেটিংস."
+        echo "top bar shows নু. while it is on. Its menu there picks বিজয় লেআউট or ফোনেটিক."
         ;;
     manual|unchanged)
         echo
@@ -339,10 +339,10 @@ case $SOURCES in
             echo "If নুকতা বাংলা is not in your input sources, add it:"
         fi
         cat <<'MSG'
-  GNOME  Settings → Keyboard → Input Sources → + → Bangla → নুকতা বাংলা - বিজয়
+  GNOME  Settings → Keyboard → Input Sources → + → Bangla → নুকতা বাংলা
   KDE    System Settings → Keyboard → Virtual Keyboard / Input Method → IBus → add Bangla - নুকতা বাংলা
-  Any    ibus-setup → Input Method → Add → Bangla → নুকতা বাংলা - বিজয়
-Both layouts are listed under Bangla: নুকতা বাংলা - বিজয় and নুকতা বাংলা - ফোনেটিক.
+  Any    ibus-setup → Input Method → Add → Bangla → নুকতা বাংলা
+The layout, বিজয় or ফোনেটিক, is picked in its top-bar menu or in নুকতা বাংলা সেটিংস.
 MSG
         ;;
 esac
@@ -355,6 +355,6 @@ MSG
 fi
 cat <<'MSG'
 
-If a layout does not show up, run `ibus restart` (or log out and back in). Run ./install.sh again
+If নুকতা বাংলা does not show up, run `ibus restart` (or log out and back in). Run ./install.sh again
 after any code change.
 MSG

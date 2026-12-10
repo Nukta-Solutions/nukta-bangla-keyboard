@@ -17,6 +17,7 @@ import os
 #: Settings file keys → their defaults. A key that is missing, or holds a value of the wrong type
 #: or an unknown mode, falls back to its default; the rest of the file still applies.
 DEFAULTS = {
+    "layout": "phonetic",               # phonetic | bijoy: picked in the top-bar menu (ibus_engine.py)
     "typingMode": "phoneticFirst",      # phoneticFirst | smart | phoneticOnly
     "autocorrect": True,
     "emoji": True,
@@ -27,6 +28,7 @@ DEFAULTS = {
     "sendUsageStats": True,             # ব্যবহারের ডাটা পাঠান: the daily usage ping (usage.py)
 }
 
+LAYOUTS = ("bijoy", "phonetic")
 _MODES = ("phoneticFirst", "smart", "phoneticOnly")
 _DIRECTIONS = ("vertical", "horizontal")
 
@@ -76,6 +78,20 @@ class Settings:
         return self._values != before
 
     # MARK: The settings themselves
+
+    @property
+    def layout(self):
+        """The keyboard layout, shared by every app and kept across restarts, as on macOS and
+        Windows: phonetic until another is picked."""
+        return self._choice("layout", LAYOUTS)
+
+    def layout_saved(self):
+        """True once a layout is in the file (it is saved on the first start: ibus_engine.py)."""
+        return self._read().get("layout") in LAYOUTS
+
+    def set_layout(self, layout):
+        if layout in LAYOUTS:
+            self._write("layout", layout)
 
     @property
     def typing_mode(self):

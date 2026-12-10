@@ -8,7 +8,7 @@ learned), then:
    .deb is removed with ``apt-get remove`` instead): through ``pkexec``,
    which asks for the password, for a system install; directly for one made with ``--user``.
    Cancelled at the password, nothing has changed;
-2. as the user, not root: takes both layouts out of the input sources, sends the uninstall signal
+2. as the user, not root: takes নুকতা বাংলা out of the input sources, sends the uninstall signal
    (only while ব্যবহারের ডাটা is on, 8 seconds at most), removes the settings and what was learned
    if the tick asked for it, and restarts IBus;
 3. the window opens the website's form asking why, and closes.
@@ -23,6 +23,7 @@ import subprocess
 from . import input_sources, usage
 from .settings import config_directory, data_directory
 
+#: The input source, and the phonetic one of its own that versions up to 1.0.5 added.
 ENGINES = ("nukta-bangla", "nukta-bangla-phonetic")
 #: pkexec's answers when the password dialog was dismissed (126) or the password refused (127).
 CANCELLED = (126, 127)
@@ -45,7 +46,10 @@ def owned_by_dpkg(path):
 
 def command(libdir=None, home=None, owned=owned_by_dpkg):
     """How to run the uninstaller for this copy, or None if there is none beside it (a copy
-    installed before install.sh put it there, or one run from the source tree)."""
+    installed before install.sh put it there, or one run from the source tree).
+
+    ``NUKTA_NO_FORM`` tells uninstall.sh not to open the form asking why: the window opens it
+    itself, once the files are gone. The .deb's postrm opens it only under ``sudo``, never pkexec."""
     libdir = libdir or install_directory()
     script = os.path.join(libdir, "uninstall.sh")
     if not os.path.isfile(script):
@@ -55,8 +59,8 @@ def command(libdir=None, home=None, owned=owned_by_dpkg):
     prefix = os.path.dirname(os.path.dirname(libdir))
     home = os.path.join(home or os.path.expanduser("~"), "")
     if libdir.startswith(home):
-        return ["env", f"PREFIX={prefix}", "bash", script, "--user"]
-    return ["pkexec", "env", f"PREFIX={prefix}", "bash", script]
+        return ["env", f"PREFIX={prefix}", "NUKTA_NO_FORM=1", "bash", script, "--user"]
+    return ["pkexec", "env", f"PREFIX={prefix}", "NUKTA_NO_FORM=1", "bash", script]
 
 
 def run(argv):
@@ -73,6 +77,7 @@ def finish(wipe, send=None):
     and IBus. Each step on its own: one failing doesn't stop the rest."""
     try:
         input_sources.update("remove", list(ENGINES), os.environ.get("XDG_CURRENT_DESKTOP", ""))
+        input_sources.forget_first_login()
     except Exception:
         pass
     try:

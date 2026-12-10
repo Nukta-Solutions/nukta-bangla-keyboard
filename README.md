@@ -7,8 +7,8 @@ same output on all three.
 All three also do Avro-style phonetic typing with dictionary suggestions, from the same engine and
 with the same settings. On macOS, pick the layout from the নু menu in the menu bar: **বিজয় লেআউট** or
 **ফোনেটিক** — the choice applies to every app and is remembered, and **সেটিংস…** in the same menu has
-the rest. On Linux the two layouts are separate input sources, switched with Super+Space, and the
-settings are a small JSON file — see [linux/README.md](linux/README.md). On Windows both are in one
+the rest. Linux is the same: one input source, with the layout picked in its **নু.** menu in the top
+bar, and the settings are a small JSON file — see [linux/README.md](linux/README.md). On Windows both are in one
 keyboard: click the **বি** / **ফ** indicator in the taskbar to switch, right-click it for the menu — see
 [windows/README.md](windows/README.md).
 
@@ -28,9 +28,9 @@ or, without cloning it at all:
 ```
 curl -fsSL https://raw.githubusercontent.com/Nukta-Solutions/nukta-bangla-keyboard/main/linux/bootstrap.sh | bash
 ```
-Then add it under Settings → Keyboard → Input Sources → **+** → Bangla → **নুকতা বাংলা - বিজয়** or
-**নুকতা বাংলা - ফোনেটিক** — in GNOME, or with `ibus-setup` elsewhere — and switch with
-Super+Space. It needs IBus and `python3-gi`, and phonetic typing needs riti as a compiled library,
+It adds itself to your input sources; if it can't, add it under Settings → Keyboard → Input Sources
+→ **+** → Bangla → **নুকতা বাংলা** — in GNOME, or with `ibus-setup` elsewhere — and switch to it with
+Super+Space. Pick **বিজয় লেআউট** or **ফোনেটিক** in its **নু.** menu. It needs IBus and `python3-gi`, and phonetic typing needs riti as a compiled library,
 which the self-extracting installer carries and `install.sh` offers to build from a clone.
 [linux/README.md](linux/README.md) has the per-distro packages, the phonetic settings file, the
 non-GNOME desktop setup, the no-root install and how the Linux port works.

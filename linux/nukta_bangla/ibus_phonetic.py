@@ -4,8 +4,9 @@ IBus draws the suggestion list itself (its lookup table), so there is no equival
 ``CandidatePanel`` and ``CursorRect``: the desktop places the list and reports clicks on it.
 
 One composer serves the whole process, as on macOS: riti is large, and every context rewrites
-riti's file of learned picks from its own copy. Each application gets its own engine object, but
-only one types at a time — the `owner`.
+riti's file of learned picks from its own copy. Each application gets its own engine object
+(``ibus_engine.NuktaBanglaEngine``), and with it its own `PhoneticTyping`, but only one types at a
+time — the `owner`.
 """
 
 import sys
@@ -15,7 +16,7 @@ import gi
 gi.require_version("IBus", "1.0")
 from gi.repository import IBus  # noqa: E402
 
-from . import ibus_engine, updates, usage  # noqa: E402
+from . import ibus_engine  # noqa: E402
 from .phonetic import Key, PhoneticComposer  # noqa: E402
 from .riti import RitiUnavailable  # noqa: E402
 from .settings import Settings, data_directory  # noqa: E402
@@ -51,18 +52,18 @@ class PhoneticSession:
         self.composer.horizontal_navigation = self.settings.horizontal_popup
         self.owner = None
 
-    def claim(self, engine):
-        """Makes `engine` the one typing. A word left in progress by the previous owner is
+    def claim(self, typing):
+        """Makes `typing` the one typing. A word left in progress by the previous owner is
         committed to its own application first."""
-        if self.owner is engine:
+        if self.owner is typing:
             return
         if self.owner is not None:
             self.owner.phonetic_taken_over()
         self.composer.discard()
-        self.owner = engine
+        self.owner = typing
 
-    def release(self, engine):
-        if self.owner is engine:
+    def release(self, typing):
+        if self.owner is typing:
             self.owner = None
 
     def refresh_settings(self):
@@ -78,23 +79,17 @@ class PhoneticSession:
         return was_composing and not self.composer.is_composing
 
 
-class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
-    """Avro Phonetic: roman letters in, a list of Bangla words to choose from."""
+class PhoneticTyping:
+    """Phonetic typing for one engine object (one application): roman letters in, a list of
+    Bangla words to choose from."""
 
-    __gtype_name__ = "NuktaBanglaPhoneticEngine"
-    engine_name = "nukta-bangla-phonetic"
-
-    def __init__(self):
-        super().__init__()
-        self._preedit = ""
+    def __init__(self, engine):
+        self._ibus = engine
         self._lookup_visible = False
-        self._latin_only = False
 
     # MARK: key handling
 
-    def do_process_key_event(self, keyval, keycode, state):
-        if state & IBus.ModifierType.RELEASE_MASK:
-            return False
+    def process_key_event(self, keyval, keycode, state):
         if keyval in ibus_engine.MODIFIER_KEYVALS:
             return False       # a modifier alone: leave the word exactly as it is
 
@@ -103,7 +98,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
             return False       # no riti: every key belongs to the application
         session.claim(self)
         composer = session.composer
-        if self._latin_only:
+        if self._ibus.latin_only:
             # A box that asks for English letters (a password, the shortcut code).
             self._apply(composer.commit())
             return False
@@ -154,7 +149,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
     # MARK: the suggestion list
 
-    def do_candidate_clicked(self, index, button, state):
+    def candidate_clicked(self, index):
         """A candidate was clicked. `index` counts from the top of the page on screen."""
         session = PhoneticSession.shared()
         if session is None:
@@ -163,19 +158,10 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         page = (composer.selected_index // PAGE_SIZE) * PAGE_SIZE
         self._apply(composer.commit_at(page + index))
 
-    def do_cursor_up(self):
-        self._move(-1)
+    def move_page(self, direction):
+        self.move(direction * PAGE_SIZE)
 
-    def do_cursor_down(self):
-        self._move(1)
-
-    def do_page_up(self):
-        self._move(-PAGE_SIZE)
-
-    def do_page_down(self):
-        self._move(PAGE_SIZE)
-
-    def _move(self, step):
+    def move(self, step):
         session = PhoneticSession.shared()
         if session is None or not session.composer.candidates:
             return
@@ -195,10 +181,7 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
     # MARK: focus and state
 
-    def do_set_content_type(self, purpose, hints):
-        self._latin_only = int(purpose) in ibus_engine.LATIN_PURPOSES
-
-    def do_focus_in(self):
+    def focus_in(self):
         session = PhoneticSession.shared()
         if session is None:
             return
@@ -209,34 +192,15 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         # The shortcuts and data dialog may have forgotten everything learned, or imported a file.
         session.composer.reload_if_learned_elsewhere()
         self._clear()
-        self.register_properties(self.layout_properties())
-        usage.pinger.focus_in("phonetic")
-        updates.check_if_due()
 
-    def do_focus_in_id(self, object_path, client):  # ibus 1.5.27+
-        self.do_focus_in()
-
-    def do_property_activate(self, name, state):
-        # In the engine's own body, not the mixin's: see `ibus_engine.LayoutMenu`.
-        self.menu_activate(name, state)
-
-    def do_focus_out(self):
-        self._flush()
-
-    def do_focus_out_id(self, object_path):  # ibus 1.5.27+
-        self.do_focus_out()
-
-    def do_reset(self):
+    def reset(self):
         session = PhoneticSession.shared()
         if session is not None:
             session.composer.discard()
         self._clear()
 
-    def do_enable(self):
-        self.do_focus_in()
-
-    def do_disable(self):
-        self._flush()
+    def disable(self):
+        self.finish()
         session = PhoneticSession.shared()
         if session is not None:
             session.release(self)
@@ -249,8 +213,9 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
 
     # MARK: output
 
-    def _flush(self):
-        """Finishes the word in progress, as a click elsewhere or an application switch does."""
+    def finish(self):
+        """Finishes the word in progress, as a click elsewhere, an application switch or a layout
+        switch does."""
         session = PhoneticSession.shared()
         if session is not None and session.owner is self:
             self._apply(session.composer.commit())
@@ -259,25 +224,17 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
     def _apply(self, out):
         """Puts a result into the application: committed text, preedit, suggestion list."""
         if out.insert:
-            self.commit_text(IBus.Text.new_from_string(out.insert))
-        self._set_preedit(out.marked)
+            self._ibus.commit_text(IBus.Text.new_from_string(out.insert))
+        self._ibus.set_preedit(out.marked)
         self._show_candidates()
-
-    def _set_preedit(self, text):
-        self._preedit = text
-        ibus_text = IBus.Text.new_from_string(text)
-        if text:
-            ibus_text.append_attribute(IBus.AttrType.UNDERLINE, IBus.AttrUnderline.SINGLE,
-                                       0, len(text))
-        self.update_preedit_text(ibus_text, len(text), bool(text))
 
     def _show_candidates(self):
         session = PhoneticSession.shared()
         composer = None if session is None else session.composer
         if composer is None or not composer.candidates:
-            self.update_auxiliary_text(IBus.Text.new_from_string(""), False)
+            self._ibus.update_auxiliary_text(IBus.Text.new_from_string(""), False)
             if self._lookup_visible:
-                self.hide_lookup_table()
+                self._ibus.hide_lookup_table()
                 self._lookup_visible = False
             return
 
@@ -287,15 +244,15 @@ class NuktaBanglaPhoneticEngine(ibus_engine.LayoutMenu, IBus.Engine):
         for candidate in composer.candidates:
             table.append_candidate(IBus.Text.new_from_string(candidate))
         table.set_cursor_pos(composer.selected_index)
-        self.update_lookup_table(table, True)
+        self._ibus.update_lookup_table(table, True)
         self._lookup_visible = True
         # What was typed, above the list, the way the macOS panel shows it.
-        self.update_auxiliary_text(IBus.Text.new_from_string(composer.auxiliary),
-                                   bool(composer.auxiliary))
+        self._ibus.update_auxiliary_text(IBus.Text.new_from_string(composer.auxiliary),
+                                         bool(composer.auxiliary))
 
     def _clear(self):
-        self._set_preedit("")
-        self.update_auxiliary_text(IBus.Text.new_from_string(""), False)
+        self._ibus.set_preedit("")
+        self._ibus.update_auxiliary_text(IBus.Text.new_from_string(""), False)
         if self._lookup_visible:
-            self.hide_lookup_table()
+            self._ibus.hide_lookup_table()
             self._lookup_visible = False

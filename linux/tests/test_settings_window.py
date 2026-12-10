@@ -50,12 +50,15 @@ class SettersTest(unittest.TestCase):
 
 
 class WhatItShowsTest(unittest.TestCase):
-    def test_the_layout_is_the_engine_in_use_else_the_last_typed_in_else_phonetic(self):
-        self.assertEqual(window.layout_of("nukta-bangla"), "bijoy")
-        self.assertEqual(window.layout_of("nukta-bangla-phonetic", "bijoy"), "phonetic")
-        self.assertEqual(window.layout_of("xkb:us::eng", "bijoy"), "bijoy")
-        self.assertEqual(window.layout_of(None, None), "phonetic")
-        self.assertEqual(window.layout_of(None, "nonsense"), "phonetic")
+    def test_the_layout_is_a_setting_phonetic_until_another_is_picked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            s = Settings(os.path.join(directory, "settings.json"))
+            self.assertEqual(s.layout, "phonetic")
+            self.assertFalse(s.layout_saved())
+            s.set_layout("bijoy")
+            s.set_layout("probhat")                  # not one of ours: not written
+            self.assertEqual(Settings(s.path).layout, "bijoy")
+            self.assertTrue(s.layout_saved())
 
     def test_counts_in_bangla_or_nothing(self):
         self.assertEqual(window.count_text(0, "এখনো একটাও নেই।", "টা আছে।"), "এখনো একটাও নেই।")

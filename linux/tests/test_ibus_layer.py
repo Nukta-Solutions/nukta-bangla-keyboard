@@ -15,7 +15,9 @@ import fake_ibus  # noqa: E402
 
 IBus = fake_ibus.install()
 
-from nukta_bangla.ibus_engine import NuktaBanglaEngine, US_LAYOUT  # noqa: E402
+from nukta_bangla import ibus_engine, riti  # noqa: E402
+from nukta_bangla.ibus_engine import NuktaBanglaEngine, PickedLayout, US_LAYOUT  # noqa: E402
+from nukta_bangla.settings import Settings  # noqa: E402
 
 KEYCODE = {char: code for code, pair in US_LAYOUT.items() for char in pair}
 SHIFTED = {pair[1] for pair in US_LAYOUT.values()}
@@ -41,6 +43,7 @@ def press(engine, char):
 
 class IBusLayerTests(unittest.TestCase):
     def setUp(self):
+        fake_ibus.use_layout("bijoy")
         self.engine = NuktaBanglaEngine()
 
     def type_keys(self, keys):
@@ -107,13 +110,6 @@ class IBusLayerTests(unittest.TestCase):
         self.assertFalse(handled)                  # ⌃A selects all, as always
         self.assertEqual(e.committed, "কি")
 
-    def test_the_menu_is_settings_and_about_only(self):
-        """As on macOS, without the dots: GNOME lists the layouts above it itself."""
-        items = self.engine.layout_properties().properties
-        self.assertEqual([(p.key, p.label.get_text()) for p in items],
-                         [("settings", "সেটিংস"), ("about", "নুকতা বাংলা সম্পর্কে")])
-        self.assertTrue(all(p.type == IBus.PropType.NORMAL for p in items))
-
     def test_each_menu_item_opens_its_window(self):
         from nukta_bangla import shortcuts
         opened = []
@@ -121,10 +117,10 @@ class IBusLayerTests(unittest.TestCase):
         try:
             self.engine.do_property_activate("settings", IBus.PropState.UNCHECKED)
             self.engine.do_property_activate("about", IBus.PropState.UNCHECKED)
-            self.engine.do_property_activate("layout:nukta-bangla", IBus.PropState.CHECKED)
+            self.engine.do_property_activate("layout-bijoy", IBus.PropState.CHECKED)
         finally:
             shortcuts.open_dialog = real
-        self.assertEqual(opened, ["settings_window", "about_window"])   # nothing else does a thing
+        self.assertEqual(opened, ["settings_window", "about_window"])   # a layout opens nothing
 
     def test_key_release_is_ignored(self):
         e = self.engine
@@ -169,6 +165,7 @@ class PendingKarIsHeldBackTests(unittest.TestCase):
     """
 
     def setUp(self):
+        fake_ibus.use_layout("bijoy")
         self.engine = NuktaBanglaEngine()
 
     def type_keys(self, keys):
@@ -221,3 +218,109 @@ class PendingKarIsHeldBackTests(unittest.TestCase):
         press(e, "d")
         e.do_focus_out()
         self.assertEqual(e.committed, "জই")
+
+
+class LayoutMenuTests(unittest.TestCase):
+    """One input source, as on macOS: the layout is picked in its top-bar menu."""
+
+    def setUp(self):
+        fake_ibus.use_layout("bijoy")
+        self.engine = NuktaBanglaEngine()
+        self.engine.do_focus_in()
+        self._installed = ibus_engine.phonetic_installed
+
+    def tearDown(self):
+        ibus_engine.phonetic_installed = self._installed
+
+    def menu(self, engine=None):
+        return (engine or self.engine).properties.properties
+
+    def test_the_menu_is_the_layouts_then_settings_and_about(self):
+        """As on macOS, without the dots: GNOME lists the input sources above it itself."""
+        self.assertEqual([(p.key, p.type, p.label.get_text()) for p in self.menu()], [
+            ("layout-bijoy", IBus.PropType.RADIO, "বিজয় লেআউট"),
+            ("layout-phonetic", IBus.PropType.RADIO, "ফোনেটিক"),
+            ("separator", IBus.PropType.SEPARATOR, ""),
+            ("settings", IBus.PropType.NORMAL, "সেটিংস"),
+            ("about", IBus.PropType.NORMAL, "নুকতা বাংলা সম্পর্কে"),
+        ])
+
+    def test_the_layout_typing_is_ticked(self):
+        states = {p.key: p.state for p in self.menu()[:2]}
+        self.assertEqual(states, {"layout-bijoy": IBus.PropState.CHECKED,
+                                  "layout-phonetic": IBus.PropState.UNCHECKED})
+
+    def test_phonetic_is_greyed_out_without_riti(self):
+        ibus_engine.phonetic_installed = lambda: False
+        items = {p.key: p.sensitive for p in self.engine.layout_properties().properties}
+        self.assertFalse(items["layout-phonetic"])
+        self.assertTrue(items["layout-bijoy"])
+
+    def test_only_the_item_clicked_is_a_pick(self):
+        # GNOME sends the rest of the radio group as UNCHECKED: that must not switch back.
+        self.engine.do_property_activate("layout-bijoy", IBus.PropState.UNCHECKED)
+        self.engine.do_property_activate("layout-phonetic", IBus.PropState.UNCHECKED)
+        self.assertEqual(Settings().layout, "bijoy")
+
+    def test_the_first_start_keeps_the_layout_last_typed_in(self):
+        # Versions up to 1.0.5 had a source per layout; usage.json remembers the one last used.
+        from nukta_bangla import usage
+        os.remove(Settings().path)
+        state = usage.State()
+        state.layout = "bijoy"
+        state.save()
+        PickedLayout._shared = None
+        self.assertEqual(PickedLayout.shared().layout, "bijoy")
+        self.assertTrue(Settings().layout_saved())
+
+    def test_a_new_install_starts_with_phonetic(self):
+        from nukta_bangla import usage
+        os.remove(Settings().path)
+        if os.path.exists(usage.State().path):
+            os.remove(usage.State().path)
+        PickedLayout._shared = None
+        self.assertEqual(PickedLayout.shared().layout, "phonetic")
+
+
+@unittest.skipUnless(riti.available(), "libnukta_riti.so is not built (linux/build_riti.sh)")
+class SwitchingLayoutTests(unittest.TestCase):
+    def setUp(self):
+        from nukta_bangla.ibus_phonetic import PhoneticSession
+        PhoneticSession._shared = None
+        fake_ibus.use_layout("bijoy")
+        self.engine = NuktaBanglaEngine()
+        self.engine.do_focus_in()
+
+    def test_picking_phonetic_finishes_the_syllable_and_types_phonetic(self):
+        e = self.engine
+        for ch in "dj":
+            press(e, ch)
+        e.do_property_activate("layout-phonetic", IBus.PropState.CHECKED)
+        self.assertEqual(e.committed, "কি")          # finished with the layout it was typed in
+        self.assertEqual(Settings().layout, "phonetic")
+        self.assertEqual({p.key: p.state for p in e.properties.properties[:2]},
+                         {"layout-bijoy": IBus.PropState.UNCHECKED,
+                          "layout-phonetic": IBus.PropState.CHECKED})
+        for ch in "ami":
+            press(e, ch)
+        e.do_focus_out()
+        self.assertEqual(e.committed, "কিআমি")
+
+    def test_another_application_follows_on_its_next_key(self):
+        other = NuktaBanglaEngine()
+        other.do_focus_in()
+        self.engine.do_property_activate("layout-phonetic", IBus.PropState.CHECKED)
+        for ch in "ami":
+            press(other, ch)
+        other.do_focus_out()
+        self.assertEqual(other.committed, "আমি")
+
+    def test_a_pick_in_the_settings_window_is_read_on_the_next_focus(self):
+        e = self.engine
+        Settings().set_layout("phonetic")           # another process: the settings window
+        os.utime(Settings().path, ns=(0, 0))         # a stamp the engine has not seen
+        e.do_focus_in()
+        for ch in "ami":
+            press(e, ch)
+        e.do_focus_out()
+        self.assertEqual(e.committed, "আমি")

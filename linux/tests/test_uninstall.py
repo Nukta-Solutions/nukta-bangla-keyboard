@@ -28,14 +28,14 @@ class CommandTest(unittest.TestCase):
     def test_a_system_copy_asks_for_the_password(self):
         libdir = self.copy("usr")
         self.assertEqual(uninstall.command(libdir, home=os.path.join(self.root, "home"), owned=lambda path: False),
-                         ["pkexec", "env", f"PREFIX={os.path.join(self.root, 'usr')}", "bash",
+                         ["pkexec", "env", f"PREFIX={os.path.join(self.root, 'usr')}", "NUKTA_NO_FORM=1", "bash",
                           os.path.join(libdir, "uninstall.sh")])
 
     def test_a_user_copy_runs_without_root(self):
         home = os.path.join(self.root, "home")
         libdir = self.copy("home", ".local")
         self.assertEqual(uninstall.command(libdir, home=home, owned=lambda path: False),
-                         ["env", f"PREFIX={os.path.join(home, '.local')}", "bash",
+                         ["env", f"PREFIX={os.path.join(home, '.local')}", "NUKTA_NO_FORM=1", "bash",
                           os.path.join(libdir, "uninstall.sh"), "--user"])
 
     def test_a_deb_copy_leaves_through_apt(self):

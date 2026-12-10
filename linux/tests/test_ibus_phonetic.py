@@ -20,7 +20,8 @@ import fake_ibus  # noqa: E402
 IBus = fake_ibus.install()
 
 from nukta_bangla import ibus_engine, riti  # noqa: E402
-from nukta_bangla.ibus_phonetic import NuktaBanglaPhoneticEngine, PhoneticSession  # noqa: E402
+from nukta_bangla.ibus_engine import NuktaBanglaEngine  # noqa: E402
+from nukta_bangla.ibus_phonetic import PhoneticSession  # noqa: E402
 
 KEYCODE = {char: code for code, pair in ibus_engine.US_LAYOUT.items() for char in pair}
 SHIFTED = {pair[1] for pair in ibus_engine.US_LAYOUT.values()}
@@ -52,7 +53,8 @@ class PhoneticLayerTests(unittest.TestCase):
         os.environ["XDG_DATA_HOME"] = os.path.join(self.home, "data")
         PhoneticSession._shared = None
         PhoneticSession._unavailable = None
-        self.engine = NuktaBanglaPhoneticEngine()
+        fake_ibus.use_layout("phonetic")
+        self.engine = NuktaBanglaEngine()
 
     def tearDown(self):
         PhoneticSession._shared = None
@@ -179,7 +181,7 @@ class PhoneticLayerTests(unittest.TestCase):
 
     def test_another_context_taking_over_commits_to_the_first_one(self):
         first = self.type_keys("ami")
-        second = NuktaBanglaPhoneticEngine()
+        second = NuktaBanglaEngine()
         second.do_focus_in()                         # the user clicked into another application
         self.assertEqual(first.committed, "আমি")     # the word went to the application it was typed in
         self.assertEqual(second.committed, "")
@@ -218,10 +220,11 @@ class PhoneticLayerTests(unittest.TestCase):
 
     # MARK: the top-bar menu
 
-    def test_the_menu_is_the_same_as_bijoys(self):
+    def test_the_menu_ticks_phonetic(self):
         self.engine.do_focus_in()
-        keys = [item.key for item in self.engine.properties.properties]
-        self.assertEqual(keys, ["settings", "about"])
+        ticked = [p.key for p in self.engine.properties.properties
+                  if p.state == IBus.PropState.CHECKED]
+        self.assertEqual(ticked, ["layout-phonetic"])
 
 
 if __name__ == "__main__":

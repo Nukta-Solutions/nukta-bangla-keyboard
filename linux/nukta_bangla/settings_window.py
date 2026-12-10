@@ -9,8 +9,9 @@ It runs as its own process (``shortcuts.open_dialog("settings_window")``, from t
 engines never load GTK. Everything it changes goes to ``settings.json`` (settings.py), which the
 engines re-read on the next focus change.
 
-The head has the layout switch: ফোনেটিক or বিজয়. On Linux the layout is the IBus engine, so the switch
-asks IBus to change the global engine. With Bijoy only the cards for both
+The head has the layout switch: ফোনেটিক or বিজয়, the same choice as the top-bar menu's. It saves
+``layout`` in settings.json, which the engine reads when an application gets the focus back. With
+Bijoy only the cards for both
 layouts show (আপডেট, সমস্যা বা মতামত), across the whole width; with phonetic the phonetic cards
 fill a second column.
 
@@ -41,9 +42,6 @@ PAD = 24
 GAP = 16
 #: At most this tall (less on a short screen), as on Windows and macOS; the rest scrolls.
 MAX_HEIGHT = 640
-
-#: The two engines (nukta-bangla.xml) and the layout each is.
-ENGINES = {"bijoy": "nukta-bangla", "phonetic": "nukta-bangla-phonetic"}
 
 #: লেখার ধরন: the three modes, as macOS and Windows word them.
 MODES = (
@@ -134,15 +132,6 @@ CSS = b"""
 
 # MARK: What the window shows (no GTK: tested in tests/test_settings_window.py)
 
-def layout_of(engine_name, remembered=None):
-    """The layout to show: the IBus engine in use if it is one of ours, else the one the usage
-    file remembers (the last one typed in), else phonetic, as on the other platforms."""
-    for layout, engine in ENGINES.items():
-        if engine_name == engine:
-            return layout
-    return remembered if remembered in ENGINES else "phonetic"
-
-
 def count_text(number, none, some):
     """"এখনো একটাও নেই।" or "৩টা আছে।"; nothing when it couldn't be counted."""
     if number is None:
@@ -181,48 +170,6 @@ def phonetic_installed():
         return riti.available()
     except Exception:
         return False
-
-
-# MARK: IBus: which layout, and switching it
-
-def _bus():
-    try:
-        gi.require_version("IBus", "1.0")
-        from gi.repository import IBus
-        bus = IBus.Bus()
-        return bus if bus.is_connected() else None
-    except Exception:
-        return None
-
-
-def current_engine():
-    bus = _bus()
-    if bus is None:
-        return None
-    try:
-        engine = bus.get_global_engine()
-        return engine.get_name() if engine is not None else None
-    except Exception:
-        return None
-
-
-def switch_engine(layout):
-    """Asks IBus to type in `layout` from now on. False if it couldn't."""
-    bus = _bus()
-    if bus is None:
-        return False
-    try:
-        return bool(bus.set_global_engine(ENGINES[layout]))
-    except Exception:
-        return False
-
-
-def remembered_layout():
-    try:
-        from . import usage
-        return usage.State().layout
-    except Exception:
-        return None
 
 
 # MARK: The window
@@ -287,8 +234,7 @@ class SettingsWindow(Gtk.Window if Gtk else object):
         super().__init__(title="নুকতা বাংলা — সেটিংস")
         self.settings = Settings()
         self.phonetic_ok = phonetic_installed()
-        layout = layout_of(current_engine(), remembered_layout())
-        self.layout = layout if self.phonetic_ok else "bijoy"
+        self.layout = self.settings.layout if self.phonetic_ok else "bijoy"
         self.check = IDLE
         self.counts = counts() if self.phonetic_ok else (None, None)
 
@@ -614,7 +560,7 @@ class SettingsWindow(Gtk.Window if Gtk else object):
     def _pick_layout(self, _button, layout):
         if layout == self.layout:
             return
-        switch_engine(layout)
+        self.settings.set_layout(layout)
         self.layout = layout
         # After the click is handled: the window's widgets, this button too, are rebuilt.
         GLib.idle_add(lambda: self._render() and False)
@@ -627,7 +573,14 @@ class SettingsWindow(Gtk.Window if Gtk else object):
         try:
             Gtk.show_uri_on_window(self, uri, Gdk.CURRENT_TIME)
         except Exception as error:
-            print(f"নুকতা বাংলা: cannot open {uri} — {error}", file=sys.stderr)
+            print(f"নুকতা বাংলা: cannot open {uri} — {error}; trying xdg-open", file=sys.stderr)
+            try:
+                import subprocess
+                subprocess.Popen(["xdg-open", uri], cwd=os.path.expanduser("~"), start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            except OSError as error:
+                print(f"নুকতা বাংলা: cannot open {uri} — {error}", file=sys.stderr)
 
     def _check_now(self, _button):
         """"এখনই দেখুন": asks GitHub now. A new version opens the update dialog, even one skipped
@@ -690,6 +643,13 @@ class SettingsWindow(Gtk.Window if Gtk else object):
                        "এখান থেকে সরানো যাচ্ছে না। টার্মিনালে নুকতা বাংলার uninstall.sh চালিয়ে সরান।")
             return
         self.set_sensitive(False)
+        # Out of the install directory first: the top-bar menu starts this window there, the
+        # uninstall deletes it, and the browser the form opens in inherits the working directory.
+        # Started in a directory that is gone, a snap (Ubuntu's Firefox) does not start at all.
+        try:
+            os.chdir(os.path.expanduser("~"))
+        except OSError:
+            pass
 
         def work():
             code = uninstall.run(argv)

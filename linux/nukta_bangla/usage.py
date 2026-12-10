@@ -111,10 +111,11 @@ def install_body(install_id, upgrade, os_text=None, machine=None):
 
 def earlier_install(directories):
     """Whether an older version left settings or data behind: anything in these directories
-    besides usage.json and crash-reports (this version's own)."""
+    besides usage.json, crash-reports and the .deb's input-source marker (this version's own)."""
+    own = (STATE_FILE, "crash-reports", "input-source-added")
     for directory in directories:
         try:
-            if any(entry.name not in (STATE_FILE, "crash-reports") for entry in os.scandir(directory)):
+            if any(entry.name not in own for entry in os.scandir(directory)):
                 return True
         except OSError:
             pass

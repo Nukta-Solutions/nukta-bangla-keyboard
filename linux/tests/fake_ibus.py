@@ -2,8 +2,11 @@
 
 It implements only what nukta_bangla.ibus_engine and nukta_bangla.ibus_phonetic touch: the
 modifier and key constants, text, property and lookup-table objects, and an IBus.Engine base class
-that records what the engine committed, what it put in the preedit, and the suggestion list it
-showed.
+that records what the engine committed, what it put in the preedit, the suggestion list it showed
+and its top-bar menu.
+
+`install` also points the settings at a directory of the tests' own, so the layout the tests pick
+(`use_layout`) never touches the real settings.json.
 """
 
 import os
@@ -74,6 +77,7 @@ class Property:
         self.key = key
         self.type = type_
         self.label = label
+        self.sensitive = sensitive
         self.state = state
         self.sub_properties = prop_list
 
@@ -171,6 +175,14 @@ def keyval_to_unicode(keyval):
     return chr(keyval) if 0x20 <= keyval < 0x7F else ""
 
 
+def use_layout(layout):
+    """Picks `layout` for the engines made after this, as the top-bar menu would."""
+    from nukta_bangla import ibus_engine
+    from nukta_bangla.settings import Settings
+    ibus_engine.PickedLayout._shared = None
+    Settings().set_layout(layout)
+
+
 def install():
     """Puts the stubs in sys.modules; call before importing nukta_bangla.ibus_engine."""
     ibus = types.SimpleNamespace(
@@ -200,6 +212,8 @@ def install():
     import tempfile
     from nukta_bangla import usage
     directory = tempfile.mkdtemp()
+    os.environ["XDG_CONFIG_HOME"] = os.path.join(directory, "config")
+    os.environ["XDG_DATA_HOME"] = os.path.join(directory, "data")
     usage.pinger = usage.Pinger(os.path.join(directory, "usage.json"),
                                 os.path.join(directory, "settings.json"))
     usage.pinger.ping_if_due = lambda *args, **kwargs: None

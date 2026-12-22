@@ -6,11 +6,22 @@ import Foundation
 let ritiLibDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("riti-bridge/lib").path
 
+/// riti for iOS, built by scripts/build_riti_ios.sh. Declared only when built, so a macOS build
+/// doesn't need it.
+let hasRitiIOS = FileManager.default.fileExists(atPath: ritiLibDir + "/NuktaRiti.xcframework")
+let ritiIOSTargets: [Target] = hasRitiIOS
+    ? [.binaryTarget(name: "NuktaRiti", path: "riti-bridge/lib/NuktaRiti.xcframework")] : []
+let ritiIOSDependencies: [Target.Dependency] = hasRitiIOS
+    ? [.target(name: "NuktaRiti", condition: .when(platforms: [.iOS]))] : []
+
 let package = Package(
     name: "NuktaBangla",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v13), .iOS(.v16)],
     products: [
         .executable(name: "NuktaBangla", targets: ["NuktaInputMethod"]),
+        // For the iOS keyboard (the nukta-bangla-ios repo).
+        .library(name: "NuktaEngine", targets: ["NuktaEngine"]),
+        .library(name: "NuktaPhonetic", targets: ["NuktaPhonetic"]),
     ],
     targets: [
         .target(name: "NuktaEngine"),
@@ -27,8 +38,8 @@ let package = Package(
         .systemLibrary(name: "CRiti", path: "Sources/CRiti"),
         .target(
             name: "NuktaPhonetic",
-            dependencies: ["CRiti"],
-            linkerSettings: [.unsafeFlags(["-L", ritiLibDir])]
+            dependencies: ["CRiti"] + ritiIOSDependencies,
+            linkerSettings: [.unsafeFlags(["-L", ritiLibDir], .when(platforms: [.macOS]))]
         ),
         .executableTarget(
             name: "NuktaInputMethod",
@@ -39,5 +50,5 @@ let package = Package(
         .testTarget(name: "NuktaPhoneticTests", dependencies: ["NuktaPhonetic"]),
         .testTarget(name: "NuktaUsageTests", dependencies: ["NuktaUsage"]),
         .testTarget(name: "NuktaCrashTests", dependencies: ["NuktaCrash"]),
-    ]
+    ] + ritiIOSTargets
 )

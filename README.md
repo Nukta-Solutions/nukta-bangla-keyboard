@@ -281,6 +281,11 @@ scripts/build.sh        # build/NuktaBangla.app (builds riti too)
 - Diagnostics: `/usr/bin/log show --last 1h --predicate 'subsystem == "com.nuktasolutions.inputmethod.NuktaBangla"'`
   (use the full path; in zsh, plain `log` is a built-in command).
 
+## iOS
+
+The iPhone and iPad app is in the nukta-bangla-ios repo and uses `NuktaEngine` and `NuktaPhonetic`
+from here. Run `scripts/build_riti_ios.sh` to build riti for iOS before building that app.
+
 ## Licence
 [MIT](LICENSE) — © 2026 Nukta Solutions — for this keyboard's own code, including the Linux port. Use
 it, change it, ship it, including in commercial work; just keep the copyright and permission notice.

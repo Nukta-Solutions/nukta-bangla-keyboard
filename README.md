@@ -51,13 +51,14 @@ consonant attaches to that consonant. The first press shows nothing; the second 
 | `d n d j m` · `n d d d j m` · `n d d j d d m` | সিকিম |
 | `C j C j` · `j C C j C C` | কৈকৈ |
 | `d h u W` · `h d d u W` | বিজয় |
-| `c j f` · `j c c f` · `j x` | কো |
+| `c j f` · `j c c f` · `j c f` | কো |
 | `c j X` · `j c c X` · `j X` | কৌ |
+| `x` | ও |
 | `d j g k` · `j g k d d` | ক্তি (`g` = link ্ for juktakkhor) |
 | `j g N` | ক্ষ |
 | `m A` · `v g m` | র্ম (reph after the consonant, or র + g) |
 | `o z` / `h Z` | গ্র / ব্য (`z` ্র, `Z` ্য) |
-| `g f`, `g d`, `g s`, `g c`, `g x`, `g X` | আ ই উ এ ও ঔ (`g` + kar = full vowel); `F` অ, `F f` আ |
+| `g f`, `g d`, `g s`, `g c`, `g X` | আ ই উ এ ঔ (`g` + kar = full vowel); `F` অ, `F f` আ |
 | `j g d` | কই |
 | `g g` | visible hasanta (ক্‌) |
 | `Q`, `\|`, `&`, `\`, `$`, `G` | ং ঃ ঁ ৎ ৳ । |

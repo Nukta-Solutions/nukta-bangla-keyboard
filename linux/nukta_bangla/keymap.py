@@ -42,7 +42,7 @@ KEYS = {
     "l": ("consonant", "দ"), "L": ("consonant", "ধ"),
 
     "z": ("phala", HASANTA + "র"), "Z": ("phala", HASANTA + "য"),
-    "x": ("kar", "ো"), "X": ("kar", "ৗ"),      # ো, ৗ (au length mark)
+    "x": ("vowel", "ও"), "X": ("kar", "ৗ"),  # ও, ৗ (au length mark)
     "c": ("kar", "ে"), "C": ("kar", "ৈ"),      # ে ৈ
     "v": ("consonant", "র"), "V": ("consonant", "ল"),
     "b": ("consonant", "ন"), "B": ("consonant", "ণ"),

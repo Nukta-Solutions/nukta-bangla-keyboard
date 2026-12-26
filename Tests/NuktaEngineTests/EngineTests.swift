@@ -128,24 +128,15 @@ final class EngineTests: XCTestCase {
         ("gSLghA", "ঊর্ধ্ব"),
         // independent vowels
         ("gf", "আ"), ("gd", "ই"), ("gD", "ঈ"), ("gs", "উ"), ("gS", "ঊ"),
-        ("ga", "ঋ"), ("gc", "এ"), ("gC", "ঐ"), ("gX", "ঔ"), ("F", "অ"), ("gx", "ও"), ("x", "\u{09CB}"),
+        ("ga", "ঋ"), ("gc", "এ"), ("gC", "ঐ"), ("gX", "ঔ"), ("F", "অ"), ("x", "ও"),
         ("jgd", "কই"),
         ("gXNL", "ঔষধ"),
         ("gaB", "ঋণ"),
         ("gDl", "ঈদ"),
-        ("gxcj", "ওকে"),
-        // x after a consonant → ো
-        ("jx", "কো"),
-        ("jxb", "কোন"),
-        ("Hfvx", "ভারো"),
-        ("jx&", "কোঁ"),
-        ("mAx", "র্মো"),
-        ("ozx", "গ্রো"),
-        ("jgx", "কও"),
-        ("j gx", "ক ও"),
-        ("j x", "ক \u{09CB}"),
-        ("cjx", "কো"),
-        ("jx⌫", "ক"),
+        ("xcj", "ওকে"),
+        // x is an independent vowel; ো is written with ে + consonant + া.
+        ("jx", "কও"),
+        ("j x", "ক ও"),
         // X after a consonant → ৌ
         ("jX", "কৌ"),
         ("cjX", "কৌ"),
@@ -219,7 +210,7 @@ final class EngineTests: XCTestCase {
         ("Ofcnv", "ঘাসের"),
         ("Ofnccv", "ঘাসের"),
         // কো / কৌ / কি / কে / কৈ
-        ("cjf", "কো"), ("jx", "কো"), ("jccf", "কো"), ("jcf", "কো"), ("cjx", "কো"),
+        ("cjf", "কো"), ("jccf", "কো"), ("jcf", "কো"),
         ("cjX", "কৌ"), ("jX", "কৌ"), ("jccX", "কৌ"),
         ("dj", "কি"), ("jdd", "কি"), ("jd", "কি"),
         ("cj", "কে"), ("jcc", "কে"), ("jc", "কে"),
@@ -236,7 +227,6 @@ final class EngineTests: XCTestCase {
         ("LbZhfl", "ধন্যবাদ"),
         // reph
         ("jAd", "র্কি"), ("jAdd", "র্কি"), ("jddA", "র্কি"), ("djA", "র্কি"), ("vgjd", "র্কি"),
-        ("mAx", "র্মো"), ("mxA", "র্মো"),
         // other
         ("gfmd", "আমি"), ("gfmdd", "আমি"),
         ("jgd", "কই"),
@@ -571,11 +561,11 @@ final class EngineTests: XCTestCase {
     func testCommonSpellingsNeedNoRewrite() {
         let words = [
             "Ofcnv",        // ঘাসের
-            "cjf", "jcf", "jx", "cjX", "jcX", "jX",  // কো কৌ
+            "cjf", "jcf", "cjX", "jcX", "jX", "x",  // কো কৌ ও
             "dj", "jd", "cj", "jc", "Cj",
             "dhuW", "hduW",  // বিজয়
             "hfQVfclM", "hfQVflcM",  // বাংলাদেশ
-            "gd", "gx",
+            "gd",
             "cnf&", "jVcu", "mbc",
             "crX&Yfcbf",  // পৌঁছানো
             "gfmfv ncfbfv hfQVf",

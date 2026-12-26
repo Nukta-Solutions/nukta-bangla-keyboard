@@ -48,7 +48,7 @@ pub fn key(character: char) -> Option<BanglaKey> {
         'l' => Consonant("দ"), 'L' => Consonant("ধ"),
 
         'z' => Phala("\u{09CD}র"), 'Z' => Phala("\u{09CD}য"),
-        'x' => Kar("\u{09CB}"), 'X' => Kar("\u{09D7}"),   // ো, ৗ (au length mark)
+        'x' => Vowel("ও"), 'X' => Kar("\u{09D7}"),        // ও, ৗ (au length mark)
         'c' => Kar("\u{09C7}"), 'C' => Kar("\u{09C8}"),   // ে ৈ
         'v' => Consonant("র"), 'V' => Consonant("ল"),
         'b' => Consonant("ন"), 'B' => Consonant("ণ"),

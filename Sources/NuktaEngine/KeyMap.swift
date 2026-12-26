@@ -42,7 +42,7 @@ public enum KeyMap {
         "l": .consonant("দ"), "L": .consonant("ধ"),
 
         "z": .phala("\u{09CD}র"), "Z": .phala("\u{09CD}য"),
-        "x": .kar("\u{09CB}"), "X": .kar("\u{09D7}"),   // ো, ৗ (au length mark)
+        "x": .vowel("ও"), "X": .kar("\u{09D7}"),      // ও, ৗ (au length mark)
         "c": .kar("\u{09C7}"), "C": .kar("\u{09C8}"),   // ে ৈ
         "v": .consonant("র"), "V": .consonant("ল"),
         "b": .consonant("ন"), "B": .consonant("ণ"),
